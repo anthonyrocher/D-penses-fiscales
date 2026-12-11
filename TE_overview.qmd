@@ -1,0 +1,2255 @@
+---
+title: "Dépenses fiscales, vue d'ensemble"
+subtitle: "Focus sur les PLF 2025, 2026 et 2027"
+format:
+  html:
+    css: styles.css
+    mainfont: Arial
+editor: visual
+---
+
+## Motivation
+
+Cette page vise à éclairer l'information sur les dépenses fiscales en France, avec un focus sur les années récentes 2024, 2025 et 2026. Pour se faire, elle met en forme les données qui figurent dans les annexes des Projets Loi Finance (PLF), disponibles sur le site <https://www.budget.gouv.fr/>.
+
+En particulier, elle cherche à comprendre les écarts entre prévisions et réalisations. Pour une vision d'ensemble des dépenses fiscales et leur évolution sur un temps plus long, voir la note de synthèse de la Cour des comptes : <https://www.ccomptes.fr/sites/default/files/2026-11/20261109-note-structurelle-Depenses-fiscales.pdf>.
+
+::: callout-note
+## Données
+
+Ce travail se fonde sur les données qui figurent dans les annexes Excel des annexes aux PLS sus-mentionnés. Vous trouverez l'intégralité du code disponible en bas de cette page, dans la section.
+:::
+
+```{r}
+#| warning: false
+#| message: false
+#| include: false
+# Librairies utilisées
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(kableExtra)
+library(knitr)
+library(ggfittext)
+library(treemap)
+library(ragg)
+library(stringr)
+library(ggrepel)
+library(scales)
+library(ggtext)
+library(patchwork)
+library(purrr)
+
+chemin_TE_25 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF25 - Voies et moyens T2 - Depenses fiscales.xls"
+
+# On charge chacune des pages
+TE_25_expli <- read_excel(chemin_TE_25, sheet = 1, skip = 2)
+TE_25_chiff <- read_excel(chemin_TE_25, sheet = 2, skip = 3)
+TE_25_echea <- read_excel(chemin_TE_25, sheet = 3, skip = 3)
+TE_25_benef <- read_excel(chemin_TE_25, sheet = 4, skip = 1)
+TE_25_metho <- read_excel(chemin_TE_25, sheet = 5, skip = 1)
+TE_25_refju <- read_excel(chemin_TE_25, sheet = 6, skip = 1)
+TE_25_progr <- read_excel(chemin_TE_25, sheet = 7, skip = 3)
+# La feuille 8 est à part, elle répertorie dépenses fiscales déclassées (i.e celles que l'administration ne classe plus comme dépenses fiscales)
+TE_25_modal <- read_excel(chemin_TE_25, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_25_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_25_chiff)[1:8] <- c(cles,
+                             "realisation_2023",
+                             "prevision_2024",
+                             "prevision_2025")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_25_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_25_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+# F, G et H sont sur deux lignes : "Fiabilité du réalisé",
+# "Méthode de chiffrage", "Changement de méthode de chiffrage"
+names(TE_25_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Programme de rattachement ---------------------------
+# 2 lignes de notes puis 2 lignes d'en-tête : skip = 3 garde la seconde,
+# et le bandeau "Programme budgétaire de rattachement" est écrasé
+names(TE_25_progr)[1:8] <- c(cles,
+                            "programme_code",
+                            "programme_libelle",
+                            "programme_reference")
+
+# --- Feuille 7 : Références juridiques -------------------------------
+names(TE_25_refju)[1:8] <- c(cles, "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt ----------------------
+# 1 ligne de note, puis en-têtes sur 2 lignes (lignes 2 et 3) :
+# skip = 2 garde la ligne 3, donc les colonnes G à P perdent leur nom,
+# et "Référence juridique" est écrasé en "Code" / "Référence"
+names(TE_25_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+
+
+# On ne garde que la clé dans chaque feuille, pour ne pas dupliquer
+# categorie, sous_categorie, sous_sous_categorie et libelle_legislatif
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : une ligne par dépense (rattachement principal uniquement)
+TE_25_progr_princ <- TE_25_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires, conservé en une colonne
+TE_25_progr_subs <- TE_25_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_25 <- TE_25_expli %>%
+  left_join(sans_doublons_cles(TE_25_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_progr_princ), by = "numero") %>%
+  left_join(TE_25_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L))
+
+# On marque l'année
+TE_25 <- TE_25 %>%
+  mutate(annee = 2025) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_25_expli,
+  TE_25_chiff,
+  TE_25_echea,
+  TE_25_metho,
+  TE_25_progr,
+  TE_25_benef,
+  TE_25_refju,
+  TE_25_progr_princ,
+  TE_25_progr_subs
+)
+
+
+# 2026
+
+chemin_TE_26 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls"
+
+# On charge chacune des pages
+TE_26_expli <- read_excel(chemin_TE_26, sheet = 1, skip = 2)
+TE_26_chiff <- read_excel(chemin_TE_26, sheet = 2, skip = 3)
+TE_26_echea <- read_excel(chemin_TE_26, sheet = 3, skip = 3)
+TE_26_benef <- read_excel(chemin_TE_26, sheet = 4, skip = 1)
+TE_26_metho <- read_excel(chemin_TE_26, sheet = 5, skip = 1)
+TE_26_refju <- read_excel(chemin_TE_26, sheet = 6, skip = 1)
+TE_26_progr <- read_excel(chemin_TE_26, sheet = 7, skip = 3)
+TE_26_modal <- read_excel(chemin_TE_26, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_26_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_26_chiff)[1:8] <- c(cles,
+                             "realisation_2024",
+                             "prevision_2025",
+                             "prevision_2026")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_26_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_26_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+names(TE_26_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Références juridiques -------------------------------
+names(TE_26_refju)[1:8] <- c(cles,
+                             "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 7 : Programme de rattachement ---------------------------
+names(TE_26_progr)[1:8] <- c(cles,
+                             "programme_code",
+                             "programme_libelle",
+                             "programme_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
+names(TE_26_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+
+# On ne garde que la clé "numero" dans chaque feuille jointe
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_26_progr_princ <- TE_26_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_26_progr_subs <- TE_26_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_26 <- TE_26_expli %>%
+  left_join(sans_doublons_cles(TE_26_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_progr_princ), by = "numero") %>%
+  left_join(TE_26_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+         annee = 2026) %>%
+  relocate(annee)
+
+# Feuille 8 : table à part (dépenses déclassées), avec l'année
+TE_26_modal <- TE_26_modal %>%
+  mutate(annee = 2026) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_26_expli,
+  TE_26_chiff,
+  TE_26_echea,
+  TE_26_metho,
+  TE_26_progr,
+  TE_26_benef,
+  TE_26_refju,
+  TE_26_progr_princ,
+  TE_26_progr_subs
+)
+
+# 2027
+
+# Le nom initial de l'annexe pose un problème à la lecture
+# ancien_chemin <- file.choose()
+# nouveau_chemin <- "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls"
+# file.rename(from = ancien_chemin, to = nouveau_chemin)
+
+# Les étapes d'avant n'ont pas fonctionnées
+# J'utilise LibrOffice pour une conversion en xlsx
+system('"/Applications/LibreOffice.app/Contents/MacOS/soffice" --headless --convert-to xlsx "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls" --outdir "/Users/anthony/Desktop/Cour des comptes/données/"')
+
+chemin_TE_27 <-"/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xlsx"
+
+# On charge chacune des pages
+TE_27_expli <- read_excel(chemin_TE_27, sheet = 1, skip = 2)
+TE_27_chiff <- read_excel(chemin_TE_27, sheet = 2, skip = 3)
+TE_27_echea <- read_excel(chemin_TE_27, sheet = 3, skip = 3)
+TE_27_benef <- read_excel(chemin_TE_27, sheet = 4, skip = 1)
+TE_27_metho <- read_excel(chemin_TE_27, sheet = 5, skip = 1)
+TE_27_refju <- read_excel(chemin_TE_27, sheet = 6, skip = 1)
+TE_27_progr <- read_excel(chemin_TE_27, sheet = 7, skip = 3)
+TE_27_modal <- read_excel(chemin_TE_27, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_27_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_27_chiff)[1:8] <- c(cles,
+                             "realisation_2025",
+                             "prevision_2026",
+                             "prevision_2027")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_27_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_27_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+names(TE_27_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Références juridiques -------------------------------
+names(TE_27_refju)[1:8] <- c(cles,
+                             "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 7 : Programme de rattachement ---------------------------
+names(TE_27_progr)[1:8] <- c(cles,
+                             "programme_code",
+                             "programme_libelle",
+                             "programme_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
+names(TE_27_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+
+# On ne garde que la clé "numero" dans chaque feuille jointe
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_27_progr_princ <- TE_27_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_27_progr_subs <- TE_27_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_27 <- TE_27_expli %>%
+  left_join(sans_doublons_cles(TE_27_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_progr_princ), by = "numero") %>%
+  left_join(TE_27_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+         annee = 2027) %>%
+  relocate(annee)
+
+# Feuille 8 : table à part (dépenses déclassées), avec l'année
+TE_27_modal <- TE_27_modal %>%
+  mutate(annee = 2027) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_27_expli,
+  TE_27_chiff,
+  TE_27_echea,
+  TE_27_metho,
+  TE_27_progr,
+  TE_27_benef,
+  TE_27_refju,
+  TE_27_progr_princ,
+  TE_27_progr_subs
+)
+
+# 2024
+
+chemin_TE_24 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2024 VM Tome 2 - Depenses fiscales.xlsx"
+
+cles <- c(
+  "categorie", "sous_categorie", "sous_sous_categorie",
+  "numero", "libelle_legislatif"
+)
+
+rename_prefix <- function(df, new_names) {
+  n <- min(length(new_names), ncol(df))
+  names(df)[seq_len(n)] <- new_names[seq_len(n)]
+  df
+}
+
+drop_extra_keys <- function(df) {
+  select(df, -any_of(setdiff(cles, "numero")))
+}
+
+# On charge chacune des pages
+TE_24_expli <- read_excel(chemin_TE_24, sheet = 1, skip = 2) %>%
+  rename_prefix(c(cles, "information_complementaire"))
+
+TE_24_chiff <- read_excel(chemin_TE_24, sheet = 2, skip = 3) %>%
+  rename_prefix(c(cles, "realisation_2022", "prevision_2023", "prevision_2024"))
+
+TE_24_echea <- read_excel(chemin_TE_24, sheet = 3, skip = 3) %>%
+  rename_prefix(c(
+    cles, "creation", "derniere_modification", "fin_fait_generateur",
+    "fin_incidence_budgetaire", "suppression",
+    "creation_ou_suppression_posterieure_vm", "motif_creation_ou_suppression"
+  ))
+
+TE_24_benef <- read_excel(chemin_TE_24, sheet = 4, skip = 1) %>%
+  rename_prefix(c(cles, "beneficiaire_nature", "beneficiaire_nombre"))
+
+TE_24_metho <- read_excel(chemin_TE_24, sheet = 5, skip = 1) %>%
+  rename_prefix(c(
+    cles, "fiabilite_realise", "methode_chiffrage",
+    "changement_methode_chiffrage"
+  ))
+
+TE_24_refju <- read_excel(chemin_TE_24, sheet = 6, skip = 1) %>%
+  rename_prefix(c(
+    cles, "norme_fiscale_reference",
+    "reference_juridique_code", "reference_juridique_reference"
+  ))
+
+TE_24_progr <- read_excel(chemin_TE_24, sheet = 7, skip = 3) %>%
+  rename_prefix(c(
+    cles, "programme_code", "programme_libelle", "programme_reference"
+  ))
+
+TE_24_modal <- read_excel(chemin_TE_24, sheet = 8, skip = 2) %>%
+  rename_prefix(c(
+    cles, "declassement", "realisation", "prevision_realisation",
+    "prevision", "creation", "derniere_modification",
+    "fin_fait_generateur", "fin_incidence_budgetaire", "suppression",
+    "creation_ou_suppression_posterieure_vm",
+    "motif_creation_ou_suppression",
+    "reference_juridique_code", "reference_juridique_reference"
+  )) %>%
+  mutate(annee = 2024L) %>%
+  relocate(annee)
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_24_progr_princ <- TE_24_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_24_progr_subs <- TE_24_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_24 <- TE_24_expli %>%
+  left_join(drop_extra_keys(TE_24_chiff), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_echea), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_benef), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_metho), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_refju), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_progr_princ), by = "numero") %>%
+  left_join(TE_24_progr_subs, by = "numero") %>%
+  mutate(
+    n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+    annee = 2024L
+  ) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_24_expli,
+  TE_24_chiff,
+  TE_24_echea,
+  TE_24_metho,
+  TE_24_progr,
+  TE_24_benef,
+  TE_24_refju,
+  TE_24_progr_princ,
+  TE_24_progr_subs
+)
+
+# Convertit en texte sans passer par la notation scientifique (1e+05)
+# pour éviter les conflits de types entre millésimes au moment de l'empilement
+en_texte <- function(x) {
+  if (is.numeric(x)) ifelse(is.na(x), NA_character_, formatC(x, format = "fg", digits = 15))
+  else as.character(x)
+}
+
+motif_chiffrage <- "^(realisation|prevision)_\\d{4}$"
+liste_TE <- list(TE_24, TE_25, TE_26, TE_27)
+
+# ----------------------------------------------------------------------
+# 1. Table principale : une ligne par dépense x millésime
+#    (les colonnes de chiffrage sont retirées : elles vont dans la table 2)
+# ----------------------------------------------------------------------
+TE_panel <- liste_TE %>%
+  lapply(function(df) {
+    df %>%
+      select(-matches(motif_chiffrage)) %>%
+      rename(millesime = annee) %>%
+      mutate(across(everything(), en_texte))
+  }) %>%
+  bind_rows() %>%
+  mutate(millesime = as.integer(millesime),
+         n_programmes_subsidiaires = as.integer(n_programmes_subsidiaires),
+         beneficiaire_nombre = suppressWarnings(as.numeric(beneficiaire_nombre))) %>%
+  group_by(numero) %>%
+  mutate(premier_millesime = min(millesime),
+         dernier_millesime = max(millesime),
+         n_millesimes      = n()) %>%
+  ungroup()
+
+# ----------------------------------------------------------------------
+# 2. Table des chiffrages : une ligne par dépense x millésime x année chiffrée
+# ----------------------------------------------------------------------
+TE_chiffrage <- liste_TE %>%
+  lapply(function(df) {
+    df %>%
+      select(numero, millesime = annee, matches(motif_chiffrage)) %>%
+      mutate(across(everything(), en_texte)) %>%
+      pivot_longer(matches(motif_chiffrage),
+                   names_to = c("statut", "annee_chiffree"),
+                   names_pattern = "^(realisation|prevision)_(\\d{4})$",
+                   values_to = "montant_brut")
+  }) %>%
+  bind_rows() %>%
+  mutate(millesime      = as.integer(millesime),
+         annee_chiffree = as.integer(annee_chiffree),
+         montant        = suppressWarnings(as.numeric(montant_brut)),
+         # symboles non numériques conservés (voir la légende de la feuille Chiffrages)
+         code_non_chiffre = if_else(is.na(montant), montant_brut, NA_character_))
+
+# ----------------------------------------------------------------------
+# 3. Dépenses déclassées (feuille 8) : table à part, même logique
+# ----------------------------------------------------------------------
+TE_declassees <- list(TE_25_modal, TE_26_modal, TE_27_modal) %>%
+  lapply(function(df) mutate(df, across(everything(), en_texte))) %>%
+  bind_rows() %>%
+  rename(millesime = annee) %>%
+  mutate(millesime = as.integer(millesime))
+
+# ----------------------------------------------------------------------
+# 4. Table de travail complète
+# ----------------------------------------------------------------------
+TE_complet <- TE_panel %>%
+  inner_join(TE_chiffrage, by = c("numero", "millesime"))
+
+# On reporte sur les deux bases de données
+# Chiffrage
+TE_chiffrage <- TE_chiffrage %>%
+  arrange(numero, millesime, annee_chiffree) %>%
+  group_by(numero, millesime) %>%
+  mutate(dernier_connu = montant) %>%
+  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
+  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
+                                  dernier_connu, montant)) %>%
+  ungroup() %>%
+  select(-dernier_connu)
+
+# Tableau panel complet
+TE_complet <- TE_complet %>%
+  arrange(numero, millesime, annee_chiffree) %>%
+  group_by(numero, millesime) %>%
+  mutate(dernier_connu = montant) %>%
+  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
+  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
+                                  dernier_connu, montant)) %>%
+  ungroup() %>%
+  select(-dernier_connu)
+```
+
+## Chiffres clefs des dépenses fiscales
+
+Les deux graphiques suivant montrent les nombres et les montants des dépenses fiscales depuis 2024. Un PLF d'une année N prévoit son montant pour l'année, fixe la réalisation d'un montant pour l'année N-2 et prévoit la réalisation d'un montant pour l'année N-1. Le second graphique intègre les montants réalisés (2024 et 2025) et les montants prévisionnels (2026 et 2027).
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+# 1. Nombre de dépenses fiscales par millésime
+nb <- TE_panel %>%
+  count(millesime, name = "valeur") %>%
+  mutate(annee = as.character(millesime)) %>%
+  select(annee, valeur)
+
+# 2. Fonction : une ligne de valeurs + une ligne de variation (Δ)
+make_rows <- function(df, label, digits, delta_label = "\u0394") {
+  df <- arrange(df, annee)
+  wide <- df %>% pivot_wider(names_from = annee, values_from = valeur)
+  delta <- df %>%
+    mutate(valeur = valeur - lag(valeur)) %>%
+    pivot_wider(names_from = annee, values_from = valeur)
+
+  bind_rows(
+    mutate(wide, Indicateur = label),
+    mutate(delta, Indicateur = delta_label)
+  ) %>%
+    relocate(Indicateur)
+}
+
+tab <- make_rows(nb, "Nombre", 0)
+
+decimales <- c(0, 0)
+est_delta <- tab$Indicateur == "\u0394"
+
+fmt_num <- function(x, d, delta = FALSE) {
+  if (is.na(x)) return("–")
+  if (delta) {
+    formatC(x, format = "f", digits = d, flag = "+", decimal.mark = ",")
+  } else {
+    formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
+  }
+}
+
+tab_fmt <- tab %>% mutate(across(-Indicateur, as.character))
+for (i in seq_len(nrow(tab))) {
+  for (j in names(tab)[-1]) {
+    tab_fmt[[j]][i] <- fmt_num(tab[[j]][i], decimales[i], est_delta[i])
+  }
+}
+
+tab_fmt %>%
+  mutate(Indicateur = ifelse(Indicateur == "\u0394", "   \u0394 vs année précédente", Indicateur)) %>%
+  kable(
+    caption = "Dépenses fiscales",
+    align = c("l", rep("c", ncol(tab) - 1)),
+    col.names = c("", names(tab)[-1])
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE,
+    position = "center"
+  ) %>%
+  column_spec(1, width = "14em") %>%
+  column_spec(2:ncol(tab), width = "7em") %>%
+  row_spec(1, bold = TRUE) %>%
+  row_spec(2, italic = TRUE, color = "#7f7f7f")
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+TE_chiffrage %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(
+    cost = sum(montant_report, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    annee_chiffree = as.numeric(as.character(annee_chiffree)),
+    cost_plot = cost - 75000,
+    millesime = factor(millesime),
+    # label in Md€ with a French format (e.g. 91,2)
+    label = scales::number(cost / 1000, accuracy = 0.1,
+                           big.mark = " ", decimal.mark = ",")
+  ) %>%
+  ggplot(aes(x = annee_chiffree, y = cost_plot, fill = millesime)) +
+
+  geom_col(
+    position = position_dodge(width = 0.9),
+    alpha = 0.6,
+    width = 0.9
+  ) +
+
+  geom_text(
+    aes(label = label, group = millesime),
+    position = position_dodge(width = 0.9),
+    vjust = -0.5,
+    size = 3.5,
+    color = "black"
+  ) +
+
+  scale_fill_manual(
+    name = "PLF",
+      values = c(
+        "2024" = "#D6E8F2",
+        "2025" = "#A6CEE3",
+        "2026" = "#4F9BCB",
+        "2027" = "#17689C"
+      )
+  ) +
+
+  scale_x_continuous(breaks = 2024:2027) +
+
+  scale_y_continuous(
+    breaks = seq(0, 18000, 2000),
+    labels = function(x) scales::number((x + 75000) / 1000,
+                                        big.mark = " ", decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+
+  labs(
+    title = "Montants réalisés et prévisionnels des PLF",
+    subtitle = "Nouvelle convention",
+    x = "",
+    y = "Montant (en Md€)",
+    caption = "Note : axe vertical tronqué à 80 000. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA."
+  ) +
+
+  theme_minimal() +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      hjust = 1,
+      size = 8,
+      margin = margin(t = 10)
+    )
+  )
+```
+
+<details class="bouton-graphique">
+
+<summary>Visualiser les écarts entre prévisions et réalisations</summary>
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+revisions <- TE_chiffrage %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(cost = sum(montant_report, na.rm = TRUE) / 1000, .groups = "drop") %>%
+  arrange(annee_chiffree, millesime) %>%
+  group_by(annee_chiffree) %>%
+  mutate(revision    = cost - lag(cost),
+         comparaison = paste0("PLF ", millesime, " vs PLF ", lag(millesime))) %>%
+  ungroup() %>%
+  filter(!is.na(revision))
+
+ggplot(revisions, aes(x = factor(annee_chiffree), y = revision, fill = comparaison)) +
+  geom_col(position = position_dodge(preserve = "single"), width = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_text(aes(label = scales::number(revision, accuracy = 0.1, style_positive = "plus"),
+                vjust = if_else(revision >= 0, -0.3, 1.3)),
+            position = position_dodge(width = 0.7, preserve = "single"), size = 3.5) +
+  scale_fill_manual(values = c("PLF 2025 vs PLF 2024" = "#D6E8F2",
+                               "PLF 2026 vs PLF 2025" = "#A6CEE3",
+                               "PLF 2027 vs PLF 2026" = "#1F78B4")) +
+  labs(title   = "Révisions succesives du coût estimé des dépenses fiscales",
+       subtitle = "Nouvelle convention",
+       x       = "Année estimée",
+       y       = "Révision (Md€)",
+       fill    = NULL,
+       caption = "Pour 2025, le PLF 2027 présente les résultats constatés. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA.") +
+  theme_minimal() +
+  theme(
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      hjust = 0,
+      size = 6,
+      margin = margin(t = 10)
+    )
+  )
+```
+
+</details>
+
+Une façon de visualiser les deux graphiques précédents en un seul est proposé dans le graphique suivant, où les 15 premières dépenses fiscales sont labelisés. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
+
+```{r}
+#| include: false
+labels_courts <- c(
+  "200302" = "Crédit Impôt Recherche",
+  "110246" = "CI emploi à domicile",
+  "120401" = "Abattement 10 % pensions/retraites",
+  "520110" = "Pacte Dutreil",
+  "940102" = "Exonération véhicules élec./hydrogène",
+  "120108" = "Exonération épargne salariale/retraite",
+  "730602" = "TVA 10 % restauration / cantines",
+  "730502" = "TVA 10 % travaux légers logement",
+  "130201" = "Déduction réparations et amélioration",
+  "120146" = "Exonération IR heures supp./compl.",
+  "110201" = "Réduction IR dons particuliers",
+  "210309" = "Réduction IS dons entreprises (mécénat)",
+  "110203" = "CI garde d'enfants (< 6 ans)",
+  "800229" = "Tarif réduit carburants agri./forestiers",
+  "120202" = "Exonération prestations familiales / AAH"
+)
+
+tm <- TE_complet %>%
+  filter(millesime == 2027, annee_chiffree == 2027, montant_report > 0) %>%
+  arrange(numero) %>%
+  mutate(
+    ordre_libelle = row_number(),
+    label_court   = coalesce(unname(labels_courts[trimws(as.character(numero))]), ""),
+    lab = ifelse(label_court != "", label_court, strrep(" ", ordre_libelle))
+  ) %>%
+  treemap(
+    index = "lab",
+    vSize = "montant_report",
+    vColor = "categorie",
+    type = "categorical",
+    algorithm = "pivotSize",
+    sortID = "ordre_libelle",
+    mirror.x = TRUE,
+    mirror.y = TRUE,
+    draw = FALSE
+  )
+
+data_ggplot <- tm$tm %>%
+  as_tibble() %>%
+  mutate(
+    xmax = x0 + w,
+    ymax = y0 + h,
+    vColor = factor(vColor),
+    etiquette = trimws(lab)
+  )
+
+palette_categories <- c(
+  "Impôt sur le revenu"                           = "#E8A87C",  # abricot
+  "Impôt sur les sociétés"                        = "#7FA3C0",  # bleu acier clair
+  "Impôt sur le revenu et impôt sur les sociétés" = "#E6D690",  # sable doré
+  "Taxe sur la valeur ajoutée"                    = "#BDBDB5",  # gris chaud
+  "Accise sur les énergies"                       = "#D4807A",  # rouge brique doux
+  "Droits d'enregistrement et de timbre"          = "#A590BA",  # mauve
+  "Impôts locaux"                                 = "#E3B1C4",  # rose poudré
+  "Autres droits"                                 = "#7DB8B0",  # vert d'eau
+  "Autres impôts directs"                         = "#9DBF8E"   # vert sauge
+)
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+p <- ggplot(data_ggplot) +
+  geom_rect(aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, fill = vColor),
+            colour = "black", linewidth = 0.3) +
+  geom_fit_text(data = filter(data_ggplot, etiquette != ""),
+                aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax,
+                    label = etiquette),
+                colour = "grey15",  min.size = 5, reflow = TRUE) +
+  scale_fill_manual(values = palette_categories, name = NULL) +   # ← changé
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_continuous(expand = c(0, 0)) +
+  guides(fill = guide_legend(nrow = 3, byrow = TRUE)) +
+  guides(fill = guide_legend(nrow = 3, byrow = TRUE)) +
+  labs(
+    title = "Les dépenses fiscales prévues pour 2027",
+    subtitle = "En proportion; les 15 plus grosses sont indiquées",
+    caption = "Source : Annexe Tome II Voies et Moyens \n Note : Seules les dépenses fiscales chiffrées apparaissent sur le graphique."
+  ) +
+  theme_void() +
+  theme(
+    legend.position = "bottom",
+    legend.text = element_text(size = 9),
+    plot.background = element_rect(fill = "white", colour = NA),
+    plot.title = element_text(size = 18, face = "bold", hjust = 0.5, margin = margin(b = 2)),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, margin = margin(b = 5)),
+    plot.caption = element_text(size = 8, hjust = 0, colour = "grey40"),
+    plot.margin = margin(15, 10, 10, 10)
+  )
+p
+
+# Image du title background
+# p_header <- ggplot(data_ggplot) +
+#   geom_rect(aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, fill = vColor),
+#             colour = "black", linewidth = 0.2, alpha = 0.85) +
+#   scale_fill_manual(values = palette_categories) +
+#   geom_fit_text(data = filter(data_ggplot, etiquette != ""),
+#               aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, label = etiquette),
+#               colour = "grey15", min.size = 4, reflow = TRUE) +
+#   scale_x_continuous(expand = c(0, 0)) +
+#   scale_y_continuous(expand = c(0, 0)) +
+#   theme_void() +
+#   theme(
+#     legend.position = "none",
+#     plot.margin = margin(0, 0, 0, 0),
+#     plot.background = element_rect(fill = "white", colour = NA)
+#   )
+# 
+# ggsave("treemap_montant_report.png", p, width = 14, height = 8.5, dpi = 300, bg = "white")
+# ggsave("header_treemap.png",
+#        plot   = p_header,
+#        width  = 12,
+#        height = 7,
+#        dpi    = 250,
+#        bg     = "white")
+```
+
+On voit assez nettement que certaines dépenses occupent une place prépondérante dans le total. Pour avoir une idée des montants en jeu, voici un nouveau graphique qui représente ces mêmes dépenses au cours des années récentes, avec une attention portée aux 15 premières :
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+set.seed(42)
+
+# --- Paramètres (les mêmes que pour le tableau) ---
+annees_real    <- c(2023, 2024, 2025)
+annees_prev    <- c(2026, 2027)
+millesime_prev <- 2027
+n_top          <- 15
+
+# --- 1. Base classée, sans NA, avec rang N-1 ---
+base_graph <- TE_complet %>%
+  filter(
+    !is.na(montant_report),
+    (statut == "realisation" & annee_chiffree %in% annees_real) |
+    (statut == "prevision" & millesime == millesime_prev &
+       annee_chiffree %in% annees_prev)
+  ) %>%
+  group_by(annee_chiffree) %>%
+  arrange(desc(montant_report), .by_group = TRUE) %>%
+  mutate(rang = row_number()) %>%
+  ungroup()
+
+prec <- base_graph %>%
+  transmute(numero,
+            annee_chiffree = annee_chiffree + 1,
+            rang_prec      = rang)
+
+# --- 2. Catégories (même logique que le tableau) ---
+df_graph <- base_graph %>%
+  left_join(prec, by = c("numero", "annee_chiffree")) %>%
+  mutate(
+    is_top15   = rang <= n_top,
+    delta_rang = rang_prec - rang,
+    categorie = case_when(
+      !is_top15                                  ~ "autre",
+      fin_incidence_budgetaire == annee_chiffree ~ "fin",
+      annee_chiffree == min(annee_chiffree)      ~ "stable",  # 1re année : top 15 seulement
+      is.na(rang_prec)                           ~ "entree",
+      delta_rang > 0                             ~ "hausse",
+      delta_rang < 0                             ~ "baisse",
+      TRUE                                       ~ "stable"
+    ),
+    categorie = factor(categorie,
+                       levels = c("autre", "stable", "hausse", "baisse", "entree", "fin")),
+    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
+  ) %>%
+  arrange(categorie)   # les points colorés sont dessinés au-dessus des gris
+
+# --- 3. Palette (alignée sur le tableau) ---
+pal_graph <- c(
+  autre  = "grey70",
+  stable = "#5B6B7A",   # gris-bleu : reste dans le top 15, rang inchangé
+  hausse = "#2E9E4F",
+  baisse = "#D64545",
+  entree = "#0B5D2A",
+  fin    = "#7E57C2"
+)
+
+# Position du bandeau sous l'axe (en unités de y)
+ymax   <- max(df_graph$montant_report)
+y_txt  <- -0.13 * ymax
+y_line <- -0.16 * ymax
+
+# --- 4. Graphique ---
+ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
+  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
+  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.85) +
+  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
+  scale_colour_manual(values = pal_graph, guide = "none") +
+  scale_x_continuous(breaks = c(annees_real, annees_prev)) +
+  scale_y_continuous(
+    labels = scales::label_number(scale = 1 / 1000, big.mark = " ", decimal.mark = ","),
+    expand = expansion(mult = c(0.02, 0.05))
+  ) +
+  # Bandeau Réalisation / Prévision sous les labels de l'axe x
+  annotate("segment", x = min(annees_real) - 0.3, xend = max(annees_real) + 0.3,
+           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+  annotate("segment", x = min(annees_prev) - 0.3, xend = max(annees_prev) + 0.3,
+           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+  annotate("text", x = mean(annees_real), y = y_txt, label = "Réalisation",
+           colour = "grey40", size = 3.3) +
+  annotate("text", x = mean(annees_prev), y = y_txt, label = "Prévision",
+           colour = "grey40", size = 3.3) +
+  coord_cartesian(clip = "off") +
+  labs(
+    title    = "Évolution des montants par dépense fiscale",
+    subtitle = "Un point représente un montant",
+    x = "",
+    y = "Montants (en Md€)",
+    caption = paste0(
+      "Évolution du rang des 15 premières dépenses fiscales depuis 2023, prévisions 2026 et 2027 incluses :<br>",
+      "<span style='color:#2E9E4F;'><b>en progression</b></span>, ",
+      "<span style='color:#D64545;'><b>en recul</b></span>, ",
+      "<span style='color:#0B5D2A;'><b>qui entrent</b></span> dans le top 15, ",
+      "<span style='color:#7E57C2;'><b>dont l'incidence budgétaire prend fin</b></span> ",
+      "et <span style='color:#5B6B7A;'><b>au rang inchangé</b></span>."
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major      = element_blank(),
+    panel.grid.minor      = element_blank(),
+    plot.margin           = margin(t = 5, r = 10, b = 30, l = 5),
+    plot.caption.position = "plot",
+    plot.caption = element_markdown(hjust = 0.5, halign = 0.5, lineheight = 1.2)
+  )
+```
+
+En passant l'échelle des y au logarithme, on peut "zoomer" sur les dépenses fiscales comprises entre 0 et 1 milliard d'euros. On voit alors que si la plupart des dépenses fiscales ont l'air de rester stables (ce notamment car elle sont reportées d'année en année quand elles ne sont pas évaluées), certaines ont des comportement qu'il sera intéressant d'étudier.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+# On change le bandeau réal et prev
+tr     <- scales::transform_pseudo_log()
+ymax_t <- tr$transform(max(df_graph$montant_report))
+
+y_txt  <- tr$inverse(-0.12 * ymax_t)
+y_line <- tr$inverse(-0.15 * ymax_t)
+
+ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
+  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
+  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.85) +
+  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
+  scale_colour_manual(values = pal_graph, guide = "none") +
+  scale_x_continuous(breaks = c(annees_real, annees_prev)) +
+  scale_y_continuous(
+    transform = "pseudo_log",   # "trans" si ggplot2 < 3.5
+    breaks    = c(0, 10, 50, 100, 500, 1000, 2000, 5000, 8000),
+    labels    = scales::label_number(big.mark = " "),
+    expand    = expansion(mult = c(0.02, 0.05))
+  ) +
+  # Bandeau Réalisation / Prévision sous les labels de l'axe x
+  annotate("segment", x = min(annees_real) - 0.3, xend = max(annees_real) + 0.3,
+           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+  annotate("segment", x = min(annees_prev) - 0.3, xend = max(annees_prev) + 0.3,
+           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+  annotate("text", x = mean(annees_real), y = y_txt, label = "Réalisation",
+           colour = "grey40", size = 3.3) +
+  annotate("text", x = mean(annees_prev), y = y_txt, label = "Prévision",
+           colour = "grey40", size = 3.3) +
+  coord_cartesian(clip = "off") +
+  labs(
+    title    = "Évolution des montants par dépense fiscale",
+    subtitle = "Un point représente un montant",
+    x = "",
+    y = "Montants (en Md€)",
+    caption = paste0(
+      "Évolution du rang des 15 premières dépenses fiscales depuis 2023, prévisions 2026 et 2027 incluses :<br>",
+      "<span style='color:#2E9E4F;'><b>en progression</b></span>, ",
+      "<span style='color:#D64545;'><b>en recul</b></span>, ",
+      "<span style='color:#0B5D2A;'><b>qui entrent</b></span> dans le top 15, ",
+      "<span style='color:#7E57C2;'><b>dont l'incidence budgétaire prend fin</b></span> ",
+      "et <span style='color:#5B6B7A;'><b>au rang inchangé</b></span>."
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major      = element_blank(),
+    panel.grid.minor      = element_blank(),
+    plot.margin           = margin(t = 5, r = 10, b = 30, l = 5),
+    plot.caption.position = "plot",
+    plot.caption = element_markdown(hjust = 0.5, halign = 0.5, lineheight = 1.2)
+  )
+```
+
+On va passer à la performance.
+
+```{r}
+#| eval: false
+# S'intéresser au DF non chiffrées
+```
+
+## Focus sur les 15 premières dépenses fiscales
+
+Le tableau suivant suit l'évolution des 15 premières dépenses fiscales
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| warning: false
+#| error: false
+# Construction d'un dicco pour raccourcir les libellés législatifs
+norm <- function(x) {
+  x %>%
+    str_replace_all("[\u00A0\u202F\u2009]", " ") %>%
+    str_replace_all("[’‘]", "'") %>%
+    str_squish()
+}
+
+dico_libelles <- c(
+  "Crédit d'impôt en faveur de la recherche" = "CIR",
+  "Crédit d'impôt au titre de l'emploi d'un salarié à domicile" = "Emploi à domicile",
+  "Détermination du résultat imposable des entreprises de transport maritime en fonction du tonnage de leurs navires" = "Taxe au tonnage",
+  "Abattement de 10 % sur le montant des pensions (y compris les pensions alimentaires) et des retraites" = "Pensions",
+  "Exonération des sommes versées au titre de la participation, de l'intéressement, de l'abondement, d'un partage de plus-value, des primes de partage de la valeur, d’un plan de partage de la valorisation de l’entreprise, aux plans d'épargne salariale et aux plans d'épargne retraite d'entreprise collectifs ou obligatoires" = "Exo. épargne salariale",
+  "Taux de 10 % pour les travaux d’amélioration, de transformation, d’aménagement et d’entretien, autres que les travaux de rénovation énergétiques soumis au taux de 5,5 % en application de l’article 278-0 bis A, portant sur les logements achevés depuis plus de deux ans" = "TVA 10 % travaux",
+  "Taux de 10% pour la restauration commerciale (consommation sur place et vente à emporter en vue d'une consommation immédiate)" = "TVA 10 % restauration",
+  "Niveau des taux en Guadeloupe, en Martinique et à La Réunion (8,5 % pour le taux normal et 2,1 % pour le taux réduit)" = "TVA DOM",
+  "Réduction d'impôt au titre des dons" = "RI dons",
+  "Déduction des dépenses de réparations et d'amélioration" = "Déd. réparations",
+  "Exonération de l’impôt sur le revenu, sous certaines conditions et limites, des rémunérations versées à raison des heures supplémentaires et complémentaires réalisées à compter du 1er janvier 2019" = "Exo. heures sup.",
+  "Crédit d'impôt pour frais de garde des enfants âgés de moins de 6 ans" = "CI garde enfants",
+  "Exonération des prestations familiales et de l'allocation aux adultes handicapés" = "Exo. prest. fam./AAH",
+  "Réduction d'impôt au titre des dons faits par les entreprises à des oeuvres ou organismes d'intérêt général" = "RI dons entreprises",
+  "Réductions d'impôt sur le revenu en faveur de l'investissement locatif intermédiaire (dispositifs Duflot et Pinel)" = "RI Pinel / Duflot",
+  "Exonération partielle, sous certaines conditions, de droits de mutation à titre gratuit lors de la transmission d'entreprises exploitées sous la forme individuelle ou détenues sous forme sociale" = "Dutreil",
+  "Tarif réduit (remboursement ou application dès la facturation) pour les gazoles, les fiouls lourds et les gaz de pétrole liquéfiés utilisés pour les travaux agricoles et forestiers" = "Gazole agricole",
+  "Taux de 10% applicable aux services de restauration y compris ceux fournis dans les cantines d'entreprises et d'administrations" = "TVA 10 % cantines",
+  "Taux de 10 % pour les travaux légers (autre que de rénovation énergétique) sur un logement qui n'est pas neuf" = "TVA 10 % trav. légers",
+  "Réduction du champ de l'accise sur les produits énergétiques à usage carburants, dans les collectivités régies par l'article 73 de la Constitution, aux seuls essences et gazoles et faculté pour ces collectivités de minorer les tarifs" = "Accise carburants DOM",
+  "Exonération pour les véhicules dont la source d’énergie est exclusivement l'électricité, l'hydrogène ou une combinaison des deux" = "Exo. véhicules zéro émission"
+)
+dico_norm <- setNames(unname(dico_libelles), norm(names(dico_libelles)))
+
+annees_real    <- c(2023, 2024, 2025)   # <- adapter
+annees_prev    <- c(2026, 2027)
+millesime_prev <- 2027
+
+base <- TE_complet %>%
+  filter(
+    (statut == "realisation" & annee_chiffree %in% c(2023, annees_real)) |
+    (statut == "prevision" & millesime == millesime_prev &
+       annee_chiffree %in% annees_prev)
+  ) %>%
+  group_by(annee_chiffree) %>%
+  arrange(desc(montant_report), .by_group = TRUE) %>%
+  mutate(rang = row_number()) %>%
+  ungroup()
+
+# --- 1. Base complète classée (2023 incluse) ---
+base <- TE_complet %>%
+  filter(
+    (statut == "realisation" & annee_chiffree %in% c(2023, annees_real)) |
+    (statut == "prevision" & millesime == millesime_prev &
+       annee_chiffree %in% annees_prev)
+  ) %>%
+  group_by(annee_chiffree) %>%
+  arrange(desc(montant_report), .by_group = TRUE) %>%
+  mutate(rang = row_number()) %>%
+  ungroup()
+
+pal_delta <- c(
+  hausse = "#2E9E4F",  # vert
+  baisse = "#D64545",  # rouge
+  entree = "#0B5D2A",  # vert foncé
+  fin    = "#7E57C2",  # violet
+  stable = NA
+)
+
+calcul_delta <- function(base, annees, n = 15) {
+
+  prec <- base %>%
+    transmute(numero,
+              annee_chiffree = annee_chiffree + 1,
+              rang_prec      = rang,
+              montant_prec   = montant_report)
+
+  base %>%
+    filter(rang <= n, annee_chiffree %in% annees) %>%
+    left_join(prec, by = c("numero", "annee_chiffree")) %>%
+    mutate(
+      delta_montant  = montant_report - montant_prec,
+      delta_rang     = rang_prec - rang,
+      etat = case_when(
+        fin_incidence_budgetaire == annee_chiffree ~ "fin",
+        is.na(rang_prec)                           ~ "entree",
+        delta_rang > 0                             ~ "hausse",
+        delta_rang < 0                             ~ "baisse",
+        TRUE                                       ~ "stable"
+      ),
+      couleur   = unname(pal_delta[etat]),
+      delta_txt = case_when(
+        etat == "fin"    ~ "fin",
+        etat == "entree" ~ "N",
+        etat == "hausse" ~ paste0("+", delta_rang),
+        etat == "baisse" ~ as.character(delta_rang),
+        TRUE             ~ ""
+      )
+    ) %>%
+    select(annee_chiffree, numero, libelle_legislatif, rang, rang_prec,
+           delta_rang, montant_report, montant_prec, delta_montant,
+           etat, couleur, delta_txt, fin_incidence_budgetaire)
+}
+
+delta_te <- calcul_delta(base, annees = c(annees_real, annees_prev))
+
+groupes <- c(paste("Réalisation", annees_real),
+             paste("Prévision",   annees_prev))
+n_grp <- length(groupes)
+
+# Colonnes dans l'ordre d'affichage, sans le delta du premier groupe
+cols_affichees <- c(
+  "rang",
+  as.vector(rbind(
+    paste0("libelle_court_",  groupes),
+    paste0("montant_report_", groupes),
+    paste0("delta_",          groupes)
+  ))
+)
+cols_affichees <- setdiff(cols_affichees, paste0("delta_", groupes[1]))
+
+delta_te %>%
+  mutate(
+    groupe = paste(if_else(annee_chiffree %in% annees_real, "Réalisation", "Prévision"),
+                   annee_chiffree),
+    libelle_court = coalesce(
+      unname(dico_norm[norm(libelle_legislatif)]),
+      libelle_legislatif
+    ),
+    delta = if_else(
+      etat == "stable",
+      "",
+      cell_spec(delta_txt, format = "html", bold = TRUE,
+                color = coalesce(couleur, "black"))
+    )
+  ) %>%
+  select(groupe, rang, libelle_court, montant_report, delta) %>%
+  pivot_wider(
+    names_from  = groupe,
+    values_from = c(libelle_court, montant_report, delta),
+    names_glue  = "{.value}_{groupe}"
+  ) %>%
+  select(all_of(cols_affichees)) %>%
+  kable(
+    format      = "html",
+    escape      = FALSE,
+    col.names   = rep("", length(cols_affichees)),
+    format.args = list(big.mark = " ", decimal.mark = ","),
+    digits      = 1,
+    align       = c("c", "l", "r", rep(c("l", "r", "c"), n_grp - 1)),
+    caption     = "Dépenses fiscales 2023-2027, rang et Δ",
+    
+  ) %>%
+  add_header_above(c("Rang" = 1,
+                     setNames(c(2, rep(3, n_grp - 1)), c(annees_real, annees_prev)))) %>%
+  add_header_above(c(" " = 1,
+                     "Réalisation" = length(annees_real) * 3 - 1,
+                     "Prévision"   = length(annees_prev) * 3)) %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  footnote(
+    "Les estimations 2026 et 2027 proviennent du PLF 2027. Les réalisations 2023, 2024 et 2025 sont respectivement prises dans les PLF N+2. Dans les colonnes Δ, N signifie la création de la dépense fiscale sur l'année."
+  )
+```
+
+Le tableau ci-dessus nous donne les 15 premières dépenses fiscales pour chaque année entre 2023 et 2024, ainsi que les évolutions de celles-ci. Cela permet notamment d'observer les montants et les masses qu'elles représentent, et d'observer les apparitions et disparitions dans les plus dépenses qui pèsent le plus. Les graphiques suivants s'intéressent à l'écart entre prévisions et réalisations entre les PLF.
+
+```{r}
+#| echo: false
+# 1. The 15 items, ordered by their amount in PLF 2027
+top15_2027 <- TE_complet %>%
+  filter(statut == "prevision", millesime == 2027, annee_chiffree == 2027,
+         !is.na(montant_report)) %>%
+  group_by(numero) %>%
+  summarise(
+    montant_report     = sum(montant_report),
+    libelle_legislatif = first(libelle_legislatif),
+    .groups = "drop"
+  ) %>%
+  slice_max(order_by = montant_report, n = 15, with_ties = FALSE) %>%
+  transmute(
+    numero,
+    libelle_court = coalesce(
+      unname(dico_norm[norm(libelle_legislatif)]),
+      libelle_legislatif
+    ),
+    ordre = row_number()
+  )
+
+# 2. Data for all 15 items: every PLF, every year 2024-2027
+data_items <- TE_complet %>%
+  filter(annee_chiffree %in% 2024:2027, numero %in% top15_2027$numero) %>%
+  group_by(numero, millesime, annee_chiffree) %>%
+  summarise(cost = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  mutate(
+    annee_chiffree = as.numeric(as.character(annee_chiffree)),
+    millesime = factor(millesime),
+    label = number(cost / 1000, accuracy = 0.01, big.mark = " ", decimal.mark = ",")
+  )
+
+pal_plf <- c("2024" = "#D6E8F2", "2025" = "#A6CEE3",
+             "2026" = "#4F9BCB", "2027" = "#17689C")
+
+# 3. Function: one graph per item
+plot_item <- function(num, truncate = TRUE) {
+
+  d     <- data_items %>% filter(numero == num)
+  titre <- top15_2027 %>% filter(numero == num) %>% pull(libelle_court)
+
+  # truncated axis: baseline chosen automatically from the item's own data
+  # (a "round" value below ~85% of the minimum), otherwise starts at 0
+  step <- 10^floor(log10(diff(range(d$cost)) + 1))      # round step
+  base <- if (truncate) floor(0.85 * min(d$cost) / step) * step else 0
+  top  <- max(d$cost) * 1.12
+
+  ggplot(d, aes(x = annee_chiffree, y = cost, fill = millesime)) +
+    geom_col(position = position_dodge(width = 0.9), alpha = 0.6, width = 0.9) +
+    geom_text(
+      aes(label = label, group = millesime),
+      position = position_dodge(width = 0.9),
+      vjust = -0.5, size = 3.5, color = "black"
+    ) +
+    scale_fill_manual(name = "PLF", values = pal_plf) +
+    scale_x_continuous(breaks = 2024:2027, limits = c(2023.4, 2027.6)) +
+    scale_y_continuous(
+      labels = function(x) number(x / 1000, accuracy = 0.1,
+                                  big.mark = " ", decimal.mark = ",")
+    ) +
+    coord_cartesian(ylim = c(base, top), expand = FALSE) +
+    labs(
+      title    = str_wrap(titre, 70),
+      subtitle = "Montants réalisés et prévisionnels des PLF",
+      x = "",
+      y = "Montant (en Md€)",
+      caption  = if (truncate)
+        paste0("Note : axe vertical tronqué à ", format(base, big.mark = " "), " M€.")
+      else NULL
+    ) +
+    theme_minimal() +
+    theme(
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank(),
+      plot.caption.position = "plot",
+      plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10))
+    )
+}
+
+# 4. Loop over the 15 items
+graphs <- top15_2027$numero %>%
+  set_names(top15_2027$libelle_court) %>%
+  map(plot_item, truncate = TRUE)
+
+# Display one graph:
+graphs[[1]]
+```
+
+<details class="bouton-graphique">
+
+<summary>Visualiser les écarts entre prévisions et réalisations du top 15</summary>
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 24
+#| out-width: "100%"
+# 5. Save the 15 graphs
+dir.create("graphs_top15", showWarnings = FALSE)
+
+iwalk(graphs, function(g, nom) {
+  fichier <- paste0(
+    sprintf("%02d", which(names(graphs) == nom)), "_",
+    str_replace_all(str_sub(nom, 1, 40), "[^A-Za-z0-9]+", "_"), ".png"
+  )
+  ggsave(file.path("graphs_top15", fichier), g, width = 8, height = 5, dpi = 300)
+})
+  
+graphs_cadres <- graphs[2:15] %>%
+  map(~ .x +
+        labs(subtitle = NULL, caption = NULL) +   # libère de la hauteur
+        theme(
+          plot.title      = element_text(size = 9),
+          axis.text       = element_text(size = 8),
+          legend.position = "none",               # légende commune ci-dessous
+          plot.background = element_rect(colour = "black", fill = "white", linewidth = 0.3),
+          plot.margin     = margin(5, 5, 5, 5)
+        ))
+
+# Assemblage 7 lignes x 2 colonnes, sans l'opérateur &
+tableau <- wrap_plots(graphs_cadres, nrow = 7, ncol = 2, byrow = TRUE) +
+  plot_layout(guides = "collect") +
+  plot_annotation(subtitle = "Montants réalisés et prévisionnels des PLF",
+                  caption  = "Note : les axes verticaux sont tronqués.")
+
+tableau
+```
+
+</details>
+
+## A qui profitent les dépenses fiscales ?
+
+Les annexes contiennent une rubrique "bénéficiaires" qu'on va explorer dans cette section.
+
+```{r}
+#| include: false
+nettoie <- function(x) {
+  x <- gsub("\u00a0", " ", as.character(x))
+  stringi::stri_trans_nfc(trimws(x))
+}
+
+palette_categories_benef <- c(
+  "Entreprises"            = "#C95C35",  # terracotta
+  "Entreprises et ménages" = "#D49B35",  # ocre
+  "Ménages"                = "#0A7575",  # gris
+  "Locaux"                 = "#8f9089",  # vert-bleu
+  "Parcelles"              = "#7A9A3C",  # vert olive (nouveau)
+  "Véhicules"              = "#5B6FA6"   # bleu ardoise (nouveau)
+)
+
+names(palette_categories_benef) <- nettoie(names(palette_categories_benef))
+
+p_benef <- TE_complet %>%
+  filter(millesime == 2027, annee_chiffree == 2027, montant_report > 0) %>%
+  arrange(numero) %>%
+  mutate(
+    ordre_libelle = row_number(),
+    label_court   = coalesce(unname(labels_courts[trimws(as.character(numero))]), ""),
+    lab = ifelse(label_court != "", label_court, strrep(" ", ordre_libelle))
+  ) %>%
+  treemap(
+    index     = "lab",
+    vSize     = "montant_report",
+    vColor    = "beneficiaire_nature",
+    type      = "categorical",
+    algorithm = "pivotSize",
+    sortID    = "ordre_libelle",
+    mirror.x  = TRUE,
+    mirror.y  = TRUE,
+    draw      = FALSE
+  ) %>%
+  .$tm %>%
+  as_tibble() %>%
+  mutate(
+    xmax      = x0 + w,
+    ymax      = y0 + h,
+    vColor = factor(nettoie(vColor), levels = names(palette_categories_benef)),
+    etiquette = trimws(lab)
+  ) %>%
+  {
+    ggplot(.) +
+      geom_rect(aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, fill = vColor),
+                colour = "black", linewidth = 0.3) +
+      geom_fit_text(data = function(d) filter(d, etiquette != ""),
+              aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax,
+                  label = etiquette),
+              colour = "grey15", min.size = 5, reflow = TRUE) +
+      scale_fill_manual(values = palette_categories_benef, name = NULL, drop = FALSE) +
+      scale_x_continuous(expand = c(0, 0)) +
+      scale_y_continuous(expand = c(0, 0)) +
+      guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+      labs(
+        title    = "Bénéficiaires des dépenses fiscales",
+        subtitle = "En proportion; les 15 plus grosses sont indiquées"
+      ) +
+      theme_void() +
+      theme(
+        legend.position = "bottom",
+        legend.text     = element_text(size = 9),
+        plot.background = element_rect(fill = "white", colour = NA),
+        plot.title      = element_text(size = 18, face = "bold", hjust = 0.5, margin = margin(b = 2)),
+        plot.subtitle   = element_text(size = 11, hjust = 0.5, margin = margin(b = 5)),
+        plot.caption    = element_text(size = 8, hjust = 0, colour = "grey40"),
+        plot.margin     = margin(15, 10, 10, 10)
+      )
+  }
+```
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 6.5
+p_benef
+```
+
+## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?
+
+```{r}
+#| eval: false
+
+```
+
+## Les recommendations de la Cour des comptes ont-elles été prises en comptes ?
+
+```{r}
+#| eval: false
+
+```
+
+## Données
+
+```{r}
+#| eval: false
+#| warning: false
+#| message: false
+# Librairies utilisées
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(kableExtra)
+library(knitr)
+library(ggfittext)
+library(treemap)
+library(ragg)
+library(stringr)
+library(ggrepel)
+library(scales)
+library(ggtext)
+library(purrr)
+```
+
+A ces annexes, sont annexés des documents Excel qui détaillent les dépenses fiscales, pour chaque année, par impôt et par mission. Les feuilles Excel doivent être harmonisées d'abord individuellement, puis elles sont fusionées dans une seule base plus pratique à manipuler.
+
+### Récupération des annexes et harmonisation
+
+#### Pour 2025
+
+On charge les feuilles du fichier Excel une par une, en prêtant attention aux noms des variables qui pourraient être écrasés.
+
+```{r}
+#| eval: false
+chemin_TE_25 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF25 - Voies et moyens T2 - Depenses fiscales.xls"
+
+# On charge chacune des pages
+TE_25_expli <- read_excel(chemin_TE_25, sheet = 1, skip = 2)
+TE_25_chiff <- read_excel(chemin_TE_25, sheet = 2, skip = 3)
+TE_25_echea <- read_excel(chemin_TE_25, sheet = 3, skip = 3)
+TE_25_benef <- read_excel(chemin_TE_25, sheet = 4, skip = 1)
+TE_25_metho <- read_excel(chemin_TE_25, sheet = 5, skip = 1)
+TE_25_refju <- read_excel(chemin_TE_25, sheet = 6, skip = 1)
+TE_25_progr <- read_excel(chemin_TE_25, sheet = 7, skip = 3)
+# La feuille 8 est à part, elle répertorie dépenses fiscales déclassées (i.e celles que l'administration ne classe plus comme dépenses fiscales)
+TE_25_modal <- read_excel(chemin_TE_25, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_25_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_25_chiff)[1:8] <- c(cles,
+                             "realisation_2023",
+                             "prevision_2024",
+                             "prevision_2025")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_25_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_25_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+# F, G et H sont sur deux lignes : "Fiabilité du réalisé",
+# "Méthode de chiffrage", "Changement de méthode de chiffrage"
+names(TE_25_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Programme de rattachement ---------------------------
+# 2 lignes de notes puis 2 lignes d'en-tête : skip = 3 garde la seconde,
+# et le bandeau "Programme budgétaire de rattachement" est écrasé
+names(TE_25_progr)[1:8] <- c(cles,
+                            "programme_code",
+                            "programme_libelle",
+                            "programme_reference")
+
+# --- Feuille 7 : Références juridiques -------------------------------
+names(TE_25_refju)[1:8] <- c(cles, "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt ----------------------
+# 1 ligne de note, puis en-têtes sur 2 lignes (lignes 2 et 3) :
+# skip = 2 garde la ligne 3, donc les colonnes G à P perdent leur nom,
+# et "Référence juridique" est écrasé en "Code" / "Référence"
+names(TE_25_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+```
+
+Les feuilles peuvent ainsi être fusionnées dans une seule base de données, à laquelle on ajoute l'année du PLF traité, ici 2025, puis on les supprime près nettoyage.
+
+```{r}
+#| eval: false
+# On ne garde que la clé dans chaque feuille, pour ne pas dupliquer
+# categorie, sous_categorie, sous_sous_categorie et libelle_legislatif
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : une ligne par dépense (rattachement principal uniquement)
+TE_25_progr_princ <- TE_25_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires, conservé en une colonne
+TE_25_progr_subs <- TE_25_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_25 <- TE_25_expli %>%
+  left_join(sans_doublons_cles(TE_25_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_25_progr_princ), by = "numero") %>%
+  left_join(TE_25_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L))
+
+# On marque l'année
+TE_25 <- TE_25 %>%
+  mutate(annee = 2025) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_25_expli,
+  TE_25_chiff,
+  TE_25_echea,
+  TE_25_metho,
+  TE_25_progr,
+  TE_25_benef,
+  TE_25_refju,
+  TE_25_progr_princ,
+  TE_25_progr_subs
+)
+```
+
+#### Pour 2024, 2026 et pour 2027.
+
+La strucure est la même pour les trois annexes Excel. Le code pour les fichiers 2026 et 2027 sont donc un simple copié-collé de celui ci-dessus, en faisant varier l'année des PLF traités, ce que font les quatre blocs suivants. En cours de route, le plf 2024 doit être ajouté, d'où le saut en 2025.
+
+```{r}
+#| eval: false
+# 2026
+
+chemin_TE_26 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls"
+
+# On charge chacune des pages
+TE_26_expli <- read_excel(chemin_TE_26, sheet = 1, skip = 2)
+TE_26_chiff <- read_excel(chemin_TE_26, sheet = 2, skip = 3)
+TE_26_echea <- read_excel(chemin_TE_26, sheet = 3, skip = 3)
+TE_26_benef <- read_excel(chemin_TE_26, sheet = 4, skip = 1)
+TE_26_metho <- read_excel(chemin_TE_26, sheet = 5, skip = 1)
+TE_26_refju <- read_excel(chemin_TE_26, sheet = 6, skip = 1)
+TE_26_progr <- read_excel(chemin_TE_26, sheet = 7, skip = 3)
+TE_26_modal <- read_excel(chemin_TE_26, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_26_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_26_chiff)[1:8] <- c(cles,
+                             "realisation_2024",
+                             "prevision_2025",
+                             "prevision_2026")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_26_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_26_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+names(TE_26_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Références juridiques -------------------------------
+names(TE_26_refju)[1:8] <- c(cles,
+                             "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 7 : Programme de rattachement ---------------------------
+names(TE_26_progr)[1:8] <- c(cles,
+                             "programme_code",
+                             "programme_libelle",
+                             "programme_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
+names(TE_26_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+
+# On ne garde que la clé "numero" dans chaque feuille jointe
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_26_progr_princ <- TE_26_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_26_progr_subs <- TE_26_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_26 <- TE_26_expli %>%
+  left_join(sans_doublons_cles(TE_26_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_26_progr_princ), by = "numero") %>%
+  left_join(TE_26_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+         annee = 2026) %>%
+  relocate(annee)
+
+# Feuille 8 : table à part (dépenses déclassées), avec l'année
+TE_26_modal <- TE_26_modal %>%
+  mutate(annee = 2026) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_26_expli,
+  TE_26_chiff,
+  TE_26_echea,
+  TE_26_metho,
+  TE_26_progr,
+  TE_26_benef,
+  TE_26_refju,
+  TE_26_progr_princ,
+  TE_26_progr_subs
+)
+
+# 2027
+
+# Le nom initial de l'annexe pose un problème à la lecture
+# ancien_chemin <- file.choose()
+# nouveau_chemin <- "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls"
+# file.rename(from = ancien_chemin, to = nouveau_chemin)
+
+# Les étapes d'avant n'ont pas fonctionnées
+# J'utilise LibrOffice pour une conversion en xlsx
+system('"/Applications/LibreOffice.app/Contents/MacOS/soffice" --headless --convert-to xlsx "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls" --outdir "/Users/anthony/Desktop/Cour des comptes/données/"')
+
+chemin_TE_27 <-"/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xlsx"
+
+# On charge chacune des pages
+TE_27_expli <- read_excel(chemin_TE_27, sheet = 1, skip = 2)
+TE_27_chiff <- read_excel(chemin_TE_27, sheet = 2, skip = 3)
+TE_27_echea <- read_excel(chemin_TE_27, sheet = 3, skip = 3)
+TE_27_benef <- read_excel(chemin_TE_27, sheet = 4, skip = 1)
+TE_27_metho <- read_excel(chemin_TE_27, sheet = 5, skip = 1)
+TE_27_refju <- read_excel(chemin_TE_27, sheet = 6, skip = 1)
+TE_27_progr <- read_excel(chemin_TE_27, sheet = 7, skip = 3)
+TE_27_modal <- read_excel(chemin_TE_27, sheet = 8, skip = 2)
+
+# Noms communs aux sept feuilles (clés de jointure)
+cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
+          "numero", "libelle_legislatif")
+
+# --- Feuille 1 : Explication détaillée -------------------------------
+names(TE_27_expli)[1:6] <- c(cles, "information_complementaire")
+
+# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
+names(TE_27_chiff)[1:8] <- c(cles,
+                             "realisation_2025",
+                             "prevision_2026",
+                             "prevision_2027")
+
+# --- Feuille 3 : Échéances -------------------------------------------
+names(TE_27_echea)[1:12] <- c(cles,
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression")
+
+# --- Feuille 4 : Bénéficiaires ---------------------------------------
+names(TE_27_benef)[1:7] <- c(cles,
+                             "beneficiaire_nature",
+                             "beneficiaire_nombre")
+
+# --- Feuille 5 : Méthodologie ----------------------------------------
+names(TE_27_metho)[1:8] <- c(cles,
+                             "fiabilite_realise",
+                             "methode_chiffrage",
+                             "changement_methode_chiffrage")
+
+# --- Feuille 6 : Références juridiques -------------------------------
+names(TE_27_refju)[1:8] <- c(cles,
+                             "norme_fiscale_reference",
+                             "reference_juridique_code",
+                             "reference_juridique_reference")
+
+# --- Feuille 7 : Programme de rattachement ---------------------------
+names(TE_27_progr)[1:8] <- c(cles,
+                             "programme_code",
+                             "programme_libelle",
+                             "programme_reference")
+
+# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
+names(TE_27_modal)[1:18] <- c(cles,
+                              "declassement",
+                              "realisation",
+                              "prevision_realisation",
+                              "prevision",
+                              "creation",
+                              "derniere_modification",
+                              "fin_fait_generateur",
+                              "fin_incidence_budgetaire",
+                              "suppression",
+                              "creation_ou_suppression_posterieure_vm",
+                              "motif_creation_ou_suppression",
+                              "reference_juridique_code",
+                              "reference_juridique_reference")
+
+# On ne garde que la clé "numero" dans chaque feuille jointe
+sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_27_progr_princ <- TE_27_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_27_progr_subs <- TE_27_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_27 <- TE_27_expli %>%
+  left_join(sans_doublons_cles(TE_27_chiff), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_echea), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_benef), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_metho), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_refju), by = "numero") %>%
+  left_join(sans_doublons_cles(TE_27_progr_princ), by = "numero") %>%
+  left_join(TE_27_progr_subs, by = "numero") %>%
+  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+         annee = 2027) %>%
+  relocate(annee)
+
+# Feuille 8 : table à part (dépenses déclassées), avec l'année
+TE_27_modal <- TE_27_modal %>%
+  mutate(annee = 2027) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_27_expli,
+  TE_27_chiff,
+  TE_27_echea,
+  TE_27_metho,
+  TE_27_progr,
+  TE_27_benef,
+  TE_27_refju,
+  TE_27_progr_princ,
+  TE_27_progr_subs
+)
+
+# 2024
+
+chemin_TE_24 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2024 VM Tome 2 - Depenses fiscales.xlsx"
+
+cles <- c(
+  "categorie", "sous_categorie", "sous_sous_categorie",
+  "numero", "libelle_legislatif"
+)
+
+rename_prefix <- function(df, new_names) {
+  n <- min(length(new_names), ncol(df))
+  names(df)[seq_len(n)] <- new_names[seq_len(n)]
+  df
+}
+
+drop_extra_keys <- function(df) {
+  select(df, -any_of(setdiff(cles, "numero")))
+}
+
+# On charge chacune des pages
+TE_24_expli <- read_excel(chemin_TE_24, sheet = 1, skip = 2) %>%
+  rename_prefix(c(cles, "information_complementaire"))
+
+TE_24_chiff <- read_excel(chemin_TE_24, sheet = 2, skip = 3) %>%
+  rename_prefix(c(cles, "realisation_2022", "prevision_2023", "prevision_2024"))
+
+TE_24_echea <- read_excel(chemin_TE_24, sheet = 3, skip = 3) %>%
+  rename_prefix(c(
+    cles, "creation", "derniere_modification", "fin_fait_generateur",
+    "fin_incidence_budgetaire", "suppression",
+    "creation_ou_suppression_posterieure_vm", "motif_creation_ou_suppression"
+  ))
+
+TE_24_benef <- read_excel(chemin_TE_24, sheet = 4, skip = 1) %>%
+  rename_prefix(c(cles, "beneficiaire_nature", "beneficiaire_nombre"))
+
+TE_24_metho <- read_excel(chemin_TE_24, sheet = 5, skip = 1) %>%
+  rename_prefix(c(
+    cles, "fiabilite_realise", "methode_chiffrage",
+    "changement_methode_chiffrage"
+  ))
+
+TE_24_refju <- read_excel(chemin_TE_24, sheet = 6, skip = 1) %>%
+  rename_prefix(c(
+    cles, "norme_fiscale_reference",
+    "reference_juridique_code", "reference_juridique_reference"
+  ))
+
+TE_24_progr <- read_excel(chemin_TE_24, sheet = 7, skip = 3) %>%
+  rename_prefix(c(
+    cles, "programme_code", "programme_libelle", "programme_reference"
+  ))
+
+TE_24_modal <- read_excel(chemin_TE_24, sheet = 8, skip = 2) %>%
+  rename_prefix(c(
+    cles, "declassement", "realisation", "prevision_realisation",
+    "prevision", "creation", "derniere_modification",
+    "fin_fait_generateur", "fin_incidence_budgetaire", "suppression",
+    "creation_ou_suppression_posterieure_vm",
+    "motif_creation_ou_suppression",
+    "reference_juridique_code", "reference_juridique_reference"
+  )) %>%
+  mutate(annee = 2024L) %>%
+  relocate(annee)
+
+# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
+TE_24_progr_princ <- TE_24_progr %>%
+  filter(programme_reference == "A titre principal")
+
+# Nombre de rattachements subsidiaires
+TE_24_progr_subs <- TE_24_progr %>%
+  filter(programme_reference == "A titre subsidiaire") %>%
+  count(numero, name = "n_programmes_subsidiaires")
+
+TE_24 <- TE_24_expli %>%
+  left_join(drop_extra_keys(TE_24_chiff), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_echea), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_benef), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_metho), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_refju), by = "numero") %>%
+  left_join(drop_extra_keys(TE_24_progr_princ), by = "numero") %>%
+  left_join(TE_24_progr_subs, by = "numero") %>%
+  mutate(
+    n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
+    annee = 2024L
+  ) %>%
+  relocate(annee)
+
+# On se débarasse des feuilles séparées
+rm(
+  TE_24_expli,
+  TE_24_chiff,
+  TE_24_echea,
+  TE_24_metho,
+  TE_24_progr,
+  TE_24_benef,
+  TE_24_refju,
+  TE_24_progr_princ,
+  TE_24_progr_subs
+)
+```
+
+### Fusion des années et report des non-chiffrés (nc)
+
+Ici, les annexes de PLF des trois années sont compilées en une seule base de données.
+
+```{r}
+#| eval: false
+# Convertit en texte sans passer par la notation scientifique (1e+05)
+# pour éviter les conflits de types entre millésimes au moment de l'empilement
+en_texte <- function(x) {
+  if (is.numeric(x)) ifelse(is.na(x), NA_character_, formatC(x, format = "fg", digits = 15))
+  else as.character(x)
+}
+
+motif_chiffrage <- "^(realisation|prevision)_\\d{4}$"
+liste_TE <- list(TE_24, TE_25, TE_26, TE_27)
+
+# ----------------------------------------------------------------------
+# 1. Table principale : une ligne par dépense x millésime
+#    (les colonnes de chiffrage sont retirées : elles vont dans la table 2)
+# ----------------------------------------------------------------------
+TE_panel <- liste_TE %>%
+  lapply(function(df) {
+    df %>%
+      select(-matches(motif_chiffrage)) %>%
+      rename(millesime = annee) %>%
+      mutate(across(everything(), en_texte))
+  }) %>%
+  bind_rows() %>%
+  mutate(millesime = as.integer(millesime),
+         n_programmes_subsidiaires = as.integer(n_programmes_subsidiaires),
+         beneficiaire_nombre = suppressWarnings(as.numeric(beneficiaire_nombre))) %>%
+  group_by(numero) %>%
+  mutate(premier_millesime = min(millesime),
+         dernier_millesime = max(millesime),
+         n_millesimes      = n()) %>%
+  ungroup()
+
+# ----------------------------------------------------------------------
+# 2. Table des chiffrages : une ligne par dépense x millésime x année chiffrée
+# ----------------------------------------------------------------------
+TE_chiffrage <- liste_TE %>%
+  lapply(function(df) {
+    df %>%
+      select(numero, millesime = annee, matches(motif_chiffrage)) %>%
+      mutate(across(everything(), en_texte)) %>%
+      pivot_longer(matches(motif_chiffrage),
+                   names_to = c("statut", "annee_chiffree"),
+                   names_pattern = "^(realisation|prevision)_(\\d{4})$",
+                   values_to = "montant_brut")
+  }) %>%
+  bind_rows() %>%
+  mutate(millesime      = as.integer(millesime),
+         annee_chiffree = as.integer(annee_chiffree),
+         montant        = suppressWarnings(as.numeric(montant_brut)),
+         # symboles non numériques conservés (voir la légende de la feuille Chiffrages)
+         code_non_chiffre = if_else(is.na(montant), montant_brut, NA_character_))
+
+# ----------------------------------------------------------------------
+# 3. Dépenses déclassées (feuille 8) : table à part, même logique
+# ----------------------------------------------------------------------
+TE_declassees <- list(TE_25_modal, TE_26_modal, TE_27_modal) %>%
+  lapply(function(df) mutate(df, across(everything(), en_texte))) %>%
+  bind_rows() %>%
+  rename(millesime = annee) %>%
+  mutate(millesime = as.integer(millesime))
+
+# ----------------------------------------------------------------------
+# 4. Table de travail complète
+# ----------------------------------------------------------------------
+TE_complet <- TE_panel %>%
+  inner_join(TE_chiffrage, by = c("numero", "millesime"))
+```
+
+Dans le tome II Voies et Moyens du PLF 2027, une note p. 18 précise : "\**Pour rappel, lorsqu’une dépense est nc en 2026 mais chiffrée en 2025, ce dernier coût connu est reporté.*" Les montants connus des nc sont ainsi reportés les années suivantes dans le code qui suit, et on obtient, après vérification, les mêmes totaux que dans les trois PLF correspondants. Attention, tous les nc n'ont pas fait l'objet d'une évaluation les années passées, ils sont ainsi comptés comme nuls, et sous-estiment donc le coût réel du total des dépenses fiscales.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| eval: false
+# On reporte sur les deux bases de données
+# Chiffrage
+TE_chiffrage <- TE_chiffrage %>%
+  arrange(numero, millesime, annee_chiffree) %>%
+  group_by(numero, millesime) %>%
+  mutate(dernier_connu = montant) %>%
+  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
+  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
+                                  dernier_connu, montant)) %>%
+  ungroup() %>%
+  select(-dernier_connu)
+
+# Tableau panel complet
+TE_complet <- TE_complet %>%
+  arrange(numero, millesime, annee_chiffree) %>%
+  group_by(numero, millesime) %>%
+  mutate(dernier_connu = montant) %>%
+  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
+  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
+                                  dernier_connu, montant)) %>%
+  ungroup() %>%
+  select(-dernier_connu)
+```
+
+## Ancien code
+
+On va revenir à un graph plus simple :
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| eval: false
+set.seed(42)
+
+TE_chiffrage %>%
+  filter(statut == "realisation", annee_chiffree %in% c("2023", "2024", "2025")) %>%
+  group_by(annee_chiffree) %>%
+  mutate(is_top15 = row_number(desc(montant_report)) <= 15) %>%
+  group_by(numero) %>%
+  arrange(annee_chiffree, .by_group = TRUE) %>%
+  mutate(
+    # was the point in the top 15 the previous year? (FALSE if first year or absent)
+    prev_top15 = coalesce(lag(is_top15) & lag(annee_chiffree) == annee_chiffree - 1, FALSE)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    categorie = case_when(
+      annee_chiffree == min(annee_chiffree) & is_top15 ~ "stable",  # first year: only top 15 coloured
+      is_top15  &  prev_top15                          ~ "stable",  # still in the top 15
+      is_top15  & !prev_top15                          ~ "entre",   # entering
+      !is_top15 &  prev_top15                          ~ "sorti",   # leaving
+      TRUE                                             ~ "autre"
+    ),
+    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
+  ) %>%
+  ggplot(aes(x = x_jit, y = montant_report, group = numero)) +
+  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
+  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.8) +
+  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
+  scale_colour_manual(
+    values = c(stable = "#1F78B4", entre = "#FF7F00", sorti = "#A6CEE3", autre = "grey40"),
+    guide  = "none"
+  ) +
+  scale_x_continuous(breaks = 2023:2025) +
+  scale_y_continuous(
+  breaks = seq(0, 8000, by = 2000),
+  labels = scales::label_number(scale = 1 / 1000, big.mark = " ")
+  ) +
+  labs(
+    title = "Évolution des montants par dépenses fiscale",
+    subtitle = "Un point représente un montant",
+    x = "",
+    y = "Montants (en Md€)",
+    caption = "L'évolution des 15 premières df depuis 2023 est représentée par les dépenses:<br><span style='color:#1F78B4;'>qui restent dans ce top</span>, <span style='color:#FF7F00;'>celles qui y entrent</span> et <span style='color:#A6CEE3;'>celles en sortent</span>."
+  ) +
+  theme_minimal() +
+  theme(
+    #panel.grid.major = element_line(linetype = "dashed"),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_markdown(
+      hjust = 0.5,   # Centre le bloc de texte par rapport au graphique
+      halign = 0.5,  # Centre les lignes les unes par rapport aux autres
+      lineheight = 1.2
+    )
+  )
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Voir le code"
+#| eval: false
+set.seed(42)
+
+TE_chiffrage %>%
+  filter(statut == "realisation", annee_chiffree %in% c("2023", "2024", "2025")) %>%
+  group_by(annee_chiffree) %>%
+  mutate(is_top15 = row_number(desc(montant_report)) <= 15) %>%
+  group_by(numero) %>%
+  arrange(annee_chiffree, .by_group = TRUE) %>%
+  mutate(
+    # was the point in the top 15 the previous year? (FALSE if first year or absent)
+    prev_top15 = coalesce(lag(is_top15) & lag(annee_chiffree) == annee_chiffree - 1, FALSE)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    categorie = case_when(
+      annee_chiffree == min(annee_chiffree) & is_top15 ~ "stable",  # first year: only top 15 coloured
+      is_top15  &  prev_top15                          ~ "stable",  # still in the top 15
+      is_top15  & !prev_top15                          ~ "entre",   # entering
+      !is_top15 &  prev_top15                          ~ "sorti",   # leaving
+      TRUE                                             ~ "autre"
+    ),
+    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
+  ) %>%
+  ggplot(aes(x = x_jit, y = montant_report, group = numero)) +
+  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
+  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.8) +
+  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
+  scale_colour_manual(
+    values = c(stable = "#1F78B4", entre = "#FF7F00", sorti = "#A6CEE3", autre = "grey40"),
+    guide  = "none"
+  ) +
+  scale_x_continuous(breaks = 2023:2025) +
+  scale_y_continuous(
+    trans  = "pseudo_log",
+    breaks = c(0, 10, 50, 100, 500, 1000, 2000, 5000, 8000),
+    labels = scales::label_number(big.mark = " ")
+  ) +
+  labs(
+    title = "Évolution des montants par dépenses fiscale",
+    subtitle = "Un point représente un montant",
+    x = "",
+    y = "En logarithme : montants (en M€)",
+    caption = "L'évolution des 15 premières df depuis 2023 est représentée par les dépenses:<br><span style='color:#1F78B4;'>celles qui restent dans le top 15</span>, <span style='color:#FF7F00;'>celles qui entrent dans ce top</span> et <span style='color:#A6CEE3;'>celles qui sortent du top</span>."
+  ) +
+  theme_minimal() +
+  theme(
+    #panel.grid.major = element_line(linetype = "dashed"),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_markdown(
+      hjust = 0.5,   # Centre le bloc de texte par rapport au graphique
+      halign = 0.5,  # Centre les lignes les unes par rapport aux autres
+      lineheight = 1.2
+    )
+  )
+```
