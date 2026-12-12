@@ -109,9 +109,9 @@ names(TE_25_refju)[1:8] <- c(cles, "norme_fiscale_reference",
 # et "Référence juridique" est écrasé en "Code" / "Référence"
 names(TE_25_modal)[1:18] <- c(cles,
                               "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
+                              "realisation_2023",
+                              "prevision_2024",
+                              "prevision_2025",
                               "creation",
                               "derniere_modification",
                               "fin_fait_generateur",
@@ -122,6 +122,9 @@ names(TE_25_modal)[1:18] <- c(cles,
                               "reference_juridique_code",
                               "reference_juridique_reference")
 
+TE_25_modal <- TE_25_modal %>%
+  mutate(annee = 2025) %>%
+  relocate(annee)
 
 # On ne garde que la clé dans chaque feuille, pour ne pas dupliquer
 # categorie, sous_categorie, sous_sous_categorie et libelle_legislatif
@@ -228,9 +231,9 @@ names(TE_26_progr)[1:8] <- c(cles,
 # --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
 names(TE_26_modal)[1:18] <- c(cles,
                               "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
+                              "realisation_2024",
+                              "prevision_2025",
+                              "prevision_2026",
                               "creation",
                               "derniere_modification",
                               "fin_fait_generateur",
@@ -355,9 +358,9 @@ names(TE_27_progr)[1:8] <- c(cles,
 # --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
 names(TE_27_modal)[1:18] <- c(cles,
                               "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
+                              "realisation_2025",
+                              "prevision_2026",
+                              "prevision_2027",
                               "creation",
                               "derniere_modification",
                               "fin_fait_generateur",
@@ -465,8 +468,8 @@ TE_24_progr <- read_excel(chemin_TE_24, sheet = 7, skip = 3) %>%
 
 TE_24_modal <- read_excel(chemin_TE_24, sheet = 8, skip = 2) %>%
   rename_prefix(c(
-    cles, "declassement", "realisation", "prevision_realisation",
-    "prevision", "creation", "derniere_modification",
+    cles, "declassement", "realisation_2022", "prevision_2023",
+    "prevision_2024", "creation", "derniere_modification",
     "fin_fait_generateur", "fin_incidence_budgetaire", "suppression",
     "creation_ou_suppression_posterieure_vm",
     "motif_creation_ou_suppression",
@@ -565,7 +568,7 @@ TE_chiffrage <- liste_TE %>%
 # ----------------------------------------------------------------------
 # 3. Dépenses déclassées (feuille 8) : table à part, même logique
 # ----------------------------------------------------------------------
-TE_declassees <- list(TE_25_modal, TE_26_modal, TE_27_modal) %>%
+TE_declassees <- list(TE_24_modal, TE_25_modal, TE_26_modal, TE_27_modal) %>%
   lapply(function(df) mutate(df, across(everything(), en_texte))) %>%
   bind_rows() %>%
   rename(millesime = annee) %>%
@@ -599,6 +602,47 @@ TE_complet <- TE_complet %>%
                                   dernier_connu, montant)) %>%
   ungroup() %>%
   select(-dernier_connu)
+
+# Même logique de report que pour TE_complet
+reporter_nc <- function(df) {
+  df %>%
+    arrange(numero, millesime, annee_chiffree) %>%
+    group_by(numero, millesime) %>%
+    mutate(dernier_connu = montant) %>%
+    tidyr::fill(dernier_connu, .direction = "down") %>%
+    mutate(montant_report = if_else(code_non_chiffre %in% "nc",
+                                    dernier_connu, montant)) %>%
+    ungroup() %>%
+    select(-dernier_connu)
+}
+
+TE_declassees_long <- TE_declassees %>%
+  pivot_longer(matches(motif_chiffrage),
+               names_to  = c("statut", "annee_chiffree"),
+               names_pattern = "^(realisation|prevision)_(\\d{4})$",
+               values_to = "montant_brut",
+               values_drop_na = TRUE) %>%      # <- supprime les combinaisons inexistantes
+  mutate(annee_chiffree   = as.integer(annee_chiffree),
+         montant          = suppressWarnings(as.numeric(montant_brut)),
+         code_non_chiffre = if_else(is.na(montant), montant_brut, NA_character_)) %>%
+  reporter_nc()
+
+TE_complet_et_declassees <- bind_rows(
+  TE_complet         %>% mutate(declassee = FALSE),
+  TE_declassees_long %>% mutate(declassee = TRUE)
+)
+```
+
+```{r}
+TE_complet_et_declassees %>%
+  filter(statut == "prevision") %>%       # ou à adapter selon ton besoin
+  group_by(millesime, annee_chiffree) %>%
+  summarise(
+    total_hors_declassees = sum(montant_report[!declassee], na.rm = TRUE),
+    total_avec_declassees = sum(montant_report,             na.rm = TRUE),
+    effet_declassees      = total_avec_declassees - total_hors_declassees,
+    .groups = "drop"
+  )
 ```
 
 ## Chiffres clefs des dépenses fiscales
@@ -1499,8 +1543,93 @@ p_benef
 ## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?
 
 ```{r}
-#| eval: false
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+decalage <- 0        # mettre 75000 pour retrouver l'axe tronqué
+pas      <- 20000    # écart entre graduations (en M€)
 
+donnees_plot <- TE_complet_et_declassees %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(
+    cost_hors = sum(montant_report[!declassee], na.rm = TRUE),
+    cost_avec = sum(montant_report,             na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  # garde les emplacements vides pour que chaque millésime reste à sa place
+  tidyr::complete(millesime = 2024:2027, annee_chiffree = 2024:2027) %>%
+  mutate(
+    millesime  = factor(millesime),
+    plot_hors  = cost_hors - decalage,
+    plot_avec  = cost_avec - decalage,
+    label_hors = scales::number(cost_hors / 1000, accuracy = 0.1,
+                                big.mark = " ", decimal.mark = ","),
+    label_avec = scales::number(cost_avec / 1000, accuracy = 0.1,
+                                big.mark = " ", decimal.mark = ",")
+  )
+
+ggplot(donnees_plot, aes(x = annee_chiffree, group = millesime)) +
+
+  geom_col(aes(y = plot_hors, fill = millesime),
+           position = position_dodge(width = 0.9),
+           alpha = 0.6, width = 0.9, na.rm = TRUE) +
+
+  geom_col(aes(y = plot_avec, linetype = "Avec dépenses déclassées"),
+           position = position_dodge(width = 0.9),
+           fill = NA, colour = "grey20", linewidth = 0.25,
+           width = 0.9, na.rm = TRUE) +
+
+  geom_text(aes(y = plot_hors, label = label_hors),
+            position = position_dodge(width = 0.9),
+            vjust = 1.5, size = 2.8, colour = "black", na.rm = TRUE) +
+
+  geom_text(aes(y = plot_avec, label = label_avec),
+            position = position_dodge(width = 0.9),
+            vjust = -0.5, size = 2.8, colour = "grey30",
+            fontface = "italic", na.rm = TRUE) +
+
+  scale_fill_manual(
+    name = "PLF (hors déclassées)",
+    values = c("2024" = "#D6E8F2", "2025" = "#A6CEE3",
+               "2026" = "#4F9BCB", "2027" = "#17689C")
+  ) +
+
+  scale_linetype_manual(
+    name = NULL,
+    values = c("Avec dépenses déclassées" = "dashed"),
+    guide = guide_legend(override.aes = list(fill = NA, colour = "grey20"))
+  ) +
+
+  scale_x_continuous(breaks = 2024:2027) +
+
+  scale_y_continuous(
+    breaks = function(lim) seq(0, ceiling(lim[2] / pas) * pas, pas),
+    labels = function(x) scales::number((x + decalage) / 1000,
+                                        big.mark = " ", decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.08))
+  ) +
+
+  labs(
+    title    = "Montants réalisés et prévisionnels des PLF",
+    subtitle = "Nouvelle convention, avec et sans dépenses déclassées",
+    x = "",
+    y = "Montant (en Md€)",
+    caption  = paste0(
+      if (decalage > 0) paste0("Note : axe vertical tronqué à ", decalage, " M€. ") else "",
+      "Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA.\n",
+      "Barres pleines : hors dépenses déclassées ; contours en pointillés : avec dépenses déclassées.")
+  ) +
+
+  theme_minimal() +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10))
+  )
 ```
 
 ## Les recommendations de la Cour des comptes ont-elles été prises en comptes ?
