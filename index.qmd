@@ -5,6 +5,7 @@ format:
   html:
     css: styles.css
     mainfont: Arial
+    toc: true
 editor: visual
 ---
 
@@ -646,7 +647,7 @@ TE_complet_et_declassees %>%
   )
 ```
 
-## Chiffres clefs des dépenses fiscales
+## Évolution des dépenses fiscales : effectifs et montants
 
 Les deux graphiques suivant montrent les nombres et les montants des dépenses fiscales depuis 2024. Un PLF d'une année N prévoit son montant pour l'année, fixe la réalisation d'un montant pour l'année N-2 et prévoit la réalisation d'un montant pour l'année N-1. Le second graphique intègre les montants réalisés (2024 et 2025) et les montants prévisionnels (2026 et 2027).
 
@@ -839,6 +840,8 @@ ggplot(revisions, aes(x = factor(annee_chiffree), y = revision, fill = comparais
 ```
 
 </details>
+
+## Décomposition des écarts de prévision pour 2026 (PLF 2026 vs. PLF 2027)
 
 Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027. Attention, ce graphique est une tentative. Le changement de méthode est estimé car non communiqué dans le PLF 2027. Il s'ensuit que l'écart de prévision, fonction de ce dernier, pourra varier.
 
@@ -1456,7 +1459,7 @@ ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
   )
 ```
 
-On va passer à la performance.
+On va passer à l'é.
 
 ```{r}
 #| echo: false
