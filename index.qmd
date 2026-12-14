@@ -840,6 +840,107 @@ ggplot(revisions, aes(x = factor(annee_chiffree), y = revision, fill = comparais
 
 </details>
 
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+annee_cible <- 2026
+plancher    <- 75000   # troncature de l'axe (M€)
+
+# Attributs par dépense et par millésime
+attr_dep <- TE_complet %>%
+  filter(millesime %in% c(2026, 2027)) %>%
+  distinct(numero, millesime, creation, derniere_modification,
+           changement_methode_chiffrage) %>%
+  mutate(an_creation = as.integer(str_extract(creation, "\\d{4}")),
+         an_modif    = as.integer(str_extract(derniere_modification, "\\d{4}")),
+         chgt_meth   = str_detect(str_to_lower(coalesce(changement_methode_chiffrage, "")), "^oui"))
+
+# Montants 2026 dans chaque PLF, côte à côte
+m26 <- TE_chiffrage %>%
+  filter(annee_chiffree == annee_cible, millesime %in% c(2026, 2027)) %>%
+  group_by(numero, millesime) %>%
+  summarise(m = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  pivot_wider(names_from = millesime, values_from = m, names_prefix = "plf_") %>%
+  left_join(filter(attr_dep, millesime == 2027) %>% select(-millesime), by = "numero") %>%
+  mutate(
+    dans_26 = !is.na(plf_2026),
+    dans_27 = !is.na(plf_2027),
+    delta   = coalesce(plf_2027, 0) - coalesce(plf_2026, 0),
+    composante = case_when(
+      !dans_26 & dans_27 & coalesce(an_creation, 0) >= 2025 ~ "Nouvelles mesures",
+      !(dans_26 & dans_27)                                   ~ "Changement de périmètre",
+      coalesce(an_modif, 0) >= 2025                          ~ "Nouvelles mesures",
+      chgt_meth                                              ~ "Changement de méthode",
+      TRUE                                                   ~ "Révision de prévision"
+    )
+  )
+
+# Contrôle : la somme des composantes doit égaler l'écart total
+etapes <- c("Changement de périmètre", "Nouvelles mesures",
+            "Révision de prévision", "Changement de méthode")
+
+decomp <- m26 %>%
+  count(composante, wt = delta, name = "valeur") %>%
+  right_join(tibble(composante = etapes), by = "composante") %>%
+  mutate(valeur = coalesce(valeur, 0)) %>%
+  arrange(match(composante, etapes))
+
+total_26 <- sum(m26$plf_2026, na.rm = TRUE)
+total_27 <- sum(m26$plf_2027, na.rm = TRUE)
+stopifnot(abs(total_26 + sum(decomp$valeur) - total_27) < 1e-6)
+
+# Construction de la cascade
+cascade <- bind_rows(
+  tibble(composante = "Montant 2026\nselon PLF 2026", valeur = total_26, type = "total"),
+  decomp %>% mutate(type = if_else(valeur >= 0, "hausse", "baisse")),
+  tibble(composante = "Montant 2026\nselon PLF 2027", valeur = total_27, type = "total")
+) %>%
+  mutate(
+    id    = row_number(),
+    fin   = if_else(type == "total", valeur,
+                    total_26 + cumsum(if_else(type == "total", 0, valeur))),
+    debut = if_else(type == "total", plancher, fin - valeur),
+    etiquette_x = str_replace(composante, "^(Changement de|Révision de|Nouvelles) ", "\\1\n"),
+    label = if_else(type == "total",
+                    scales::number(valeur / 1000, accuracy = 0.1, decimal.mark = ","),
+                    scales::number(valeur / 1000, accuracy = 0.1, decimal.mark = ",",
+                                   style_positive = "plus")),
+    y_lab = pmax(debut, fin)
+  )
+
+ggplot(cascade) +
+  geom_rect(aes(xmin = id - 0.4, xmax = id + 0.4,
+                ymin = debut - plancher, ymax = fin - plancher, fill = type),
+            alpha = 0.85) +
+  geom_segment(data = filter(cascade, id < max(id)),
+               aes(x = id + 0.4, xend = id + 0.6, y = fin - plancher, yend = fin - plancher),
+               linetype = "dotted", colour = "grey40") +
+  geom_text(aes(x = id, y = y_lab - plancher, label = label), vjust = -0.5, size = 3.5) +
+  scale_fill_manual(values = c(total = "#17689C", hausse = "#2E9E4F", baisse = "#D64545"),
+                    guide = "none") +
+  scale_x_continuous(breaks = cascade$id, labels = cascade$etiquette_x) +
+  scale_y_continuous(
+    labels = function(y) scales::number((y + plancher) / 1000, big.mark = " ", decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(title    = "Du PLF 2026 au PLF 2027 : décomposition de la révision du coût 2026",
+       subtitle = "En Md€",
+       x = "", y = "Montant (en Md€)",
+       caption  = "Note : axe vertical tronqué à 75 Md€. Chaque dépense est affectée à une seule composante (ordre de priorité : périmètre, nouvelles mesures, méthode, révision).") +
+  theme_minimal() +
+  theme(panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        plot.caption.position = "plot",
+        plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10)))
+
+# Pour contrôler : les principales dépenses de chaque composante
+m26 %>% group_by(composante) %>% slice_max(abs(delta), n = 5) %>%
+  select(composante, numero, plf_2026, plf_2027, delta)
+```
+
 Une façon de visualiser les deux graphiques précédents en un seul est proposé dans le graphique suivant, où les 15 premières dépenses fiscales sont labelisés. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
 
 ```{r}
