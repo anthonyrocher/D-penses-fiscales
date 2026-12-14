@@ -1,6 +1,8 @@
 ---
 title: "Dépenses fiscales, vue d'ensemble"
 subtitle: "Focus sur les PLF 2025, 2026 et 2027"
+title-block-banner: header_treemap.png
+title-block-banner-color: "#222"
 format:
   html:
     css: styles.css
@@ -1158,6 +1160,8 @@ cascade_2026
 #   summarise(n_depenses = n(), total_Md = sum(montant) / 1000)
 ```
 
+## Focus sur les 15 premières dépenses fiscales
+
 Une façon de visualiser les ordres de grandeurs des différentes dépenses fiscales est présentée sur le graphique suivant, où les 15 premières dépenses fiscales sont labelisées. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
 
 ```{r}
@@ -1458,212 +1462,6 @@ ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
     plot.caption = element_markdown(hjust = 0.5, halign = 0.5, lineheight = 1.2)
   )
 ```
-
-On va passer à l'é.
-
-```{r}
-#| echo: false
-#| warning: false
-#| error: false
-#| fig-width: 10
-#| fig-height: 6.5
-# =====================================================================
-# 0. Nettoyage : fiabilité, méthode, changement de méthode
-# =====================================================================
-TE_fiab <- TE_complet %>%
-  mutate(
-    fiabilite = factor(coalesce(fiabilite_realise, "Non renseignée"),
-                       levels = c("Très bonne", "Bonne",
-                                  "Ordre de grandeur", "Non renseignée")),
-    score_fiab = case_when(fiabilite_realise == "Très bonne"        ~ 3,
-                           fiabilite_realise == "Bonne"             ~ 2,
-                           fiabilite_realise == "Ordre de grandeur" ~ 1),
-    methode = case_when(
-      str_detect(methode_chiffrage, "déclaratives")        ~ "Données fiscales",
-      str_detect(methode_chiffrage, "autres que fiscales") ~ "Données non fiscales",
-      str_detect(methode_chiffrage, "Simulation")          ~ "Simulation",
-      TRUE                                                 ~ "Non renseignée"),
-    chgt_methode = str_detect(str_to_lower(coalesce(changement_methode_chiffrage, "")), "^oui")
-  )
-
-# Une ligne par dépense x millésime (montant de l'année du PLF)
-base_mill <- TE_fiab %>% filter(annee_chiffree == millesime)
-
-# =====================================================================
-# 1. Fiabilité déclarée par millésime (nombre, montant, score)
-# =====================================================================
-tab_fiab <- base_mill %>%
-  group_by(millesime, fiabilite) %>%
-  summarise(n = n(), montant = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
-  group_by(millesime) %>%
-  mutate(part_n = n / sum(n), part_montant = montant / sum(montant)) %>%
-  ungroup()
-
-score_fiab <- base_mill %>%
-  group_by(millesime) %>%
-  summarise(
-    score_moyen   = mean(score_fiab, na.rm = TRUE),
-    score_pondere = weighted.mean(score_fiab[!is.na(score_fiab) & !is.na(montant_report)],
-                                  montant_report[!is.na(score_fiab) & !is.na(montant_report)]),
-    # Opacité : ordre de grandeur, non renseigné ou non chiffré
-    part_opaque_n = mean(fiabilite %in% c("Ordre de grandeur", "Non renseignée") |
-                           !is.na(code_non_chiffre)),
-    part_opaque_montant = sum(montant_report[fiabilite %in% c("Ordre de grandeur", "Non renseignée")],
-                              na.rm = TRUE) / sum(montant_report, na.rm = TRUE),
-    .groups = "drop")
-
-tab_fiab %>%
-  mutate(
-    millesime = as.numeric(as.character(millesime)),
-    label = paste0(
-      scales::number(part_montant * 100, accuracy = 0.1, decimal.mark = ","), " %\n",
-      scales::number(montant / 1000, accuracy = 0.1, big.mark = " ", decimal.mark = ","), " Md€"
-    )
-  ) %>%
-  ggplot(aes(x = millesime, y = part_montant, fill = fiabilite)) +
-
-  geom_col(
-    position = position_dodge(width = 0.9),
-    alpha = 0.8,
-    width = 0.9
-  ) +
-
-  geom_text(
-    aes(label = label, group = fiabilite),
-    position = position_dodge(width = 0.9),
-    vjust = -0.3,
-    size = 2.8,
-    lineheight = 0.9,
-    color = "black"
-  ) +
-
-  scale_fill_manual(
-    name = "Fiabilité du réalisé",
-    values = c(
-      "Très bonne"        = "#17689C",
-      "Bonne"             = "#4F9BCB",
-      "Ordre de grandeur" = "#E8A87C",
-      "Non renseignée"    = "grey75"
-    )
-  ) +
-
-  scale_x_continuous(breaks = 2024:2027, labels = paste("PLF", 2024:2027)) +
-
-  scale_y_continuous(
-    labels = scales::label_percent(decimal.mark = ","),
-    expand = expansion(mult = c(0, 0.2))
-  ) +
-
-  labs(
-    title = "Fiabilité déclarée du chiffrage réalisé",
-    subtitle = "Part du coût total des dépenses fiscales, par niveau de fiabilité",
-    x = "",
-    y = "Part du coût total",
-    caption = "Note : montants de l'année du PLF (prévision N). Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA."
-  ) +
-
-  theme_minimal() +
-  theme(
-    legend.position = "top",
-    panel.grid.major.x = element_blank(),
-    panel.grid.minor.x = element_blank(),
-    plot.caption.position = "plot",
-    plot.caption = element_text(
-      hjust = 1,
-      size = 8,
-      margin = margin(t = 10)
-    )
-  )
-```
-
-```{r}
-#| echo: false
-#| warning: false
-#| error: false
-#| fig-width: 10
-#| fig-height: 6.5
-#| eval: false
-# =====================================================================
-# 2. Fiabilité déclarée vs erreur de prévision constatée
-# =====================================================================
-real <- TE_fiab %>%
-  filter(statut == "realisation", !is.na(montant)) %>%
-  select(numero, annee_chiffree, realise = montant, millesime_real = millesime,
-         fiabilite, methode, chgt_methode)
-
-prev <- TE_fiab %>%
-  filter(statut == "prevision", !is.na(montant)) %>%
-  select(numero, annee_chiffree, prevu = montant, millesime_prev = millesime)
-
-erreurs <- prev %>%
-  inner_join(real, by = c("numero", "annee_chiffree")) %>%
-  filter(realise > 0) %>%
-  mutate(horizon    = annee_chiffree - millesime_prev,  # 0 = année du PLF, -1 = année en cours
-         ecart      = realise - prevu,
-         erreur_rel = ecart / realise,                   # > 0 : sous-estimation
-         erreur_abs = abs(erreur_rel))
-
-synthese_erreurs <- function(df, ...) {
-  df %>%
-    group_by(...) %>%
-    summarise(n = n(),
-              erreur_abs_mediane = median(erreur_abs),
-              biais_median       = median(erreur_rel),
-              erreur_ponderee    = sum(abs(ecart)) / sum(realise),
-              .groups = "drop")
-}
-
-synthese_erreurs(erreurs, fiabilite)
-synthese_erreurs(erreurs, fiabilite, horizon)
-kruskal.test(erreur_abs ~ fiabilite,
-             data = filter(erreurs, fiabilite != "Non renseignée"))
-
-ggplot(erreurs, aes(x = fiabilite, y = erreur_abs)) +
-  geom_boxplot(outlier.alpha = 0.3, fill = "#A6CEE3") +
-  coord_cartesian(ylim = c(0, 1)) +
-  scale_y_continuous(labels = scales::percent) +
-  labs(title = "Erreur de prévision selon la fiabilité déclarée du réalisé",
-       x = NULL, y = "|réalisé - prévu| / réalisé") +
-  theme_minimal()
-
-# =====================================================================
-# 3. Méthodes de chiffrage
-# =====================================================================
-# Méthode x fiabilité, en montant (dernier millésime)
-base_mill %>%
-  filter(millesime == max(millesime)) %>%
-  count(methode, fiabilite, wt = montant_report, name = "montant") %>%
-  pivot_wider(names_from = fiabilite, values_from = montant, values_fill = 0)
-
-synthese_erreurs(erreurs, methode)
-synthese_erreurs(erreurs, chgt_methode)
-wilcox.test(erreur_abs ~ chgt_methode, data = erreurs)
-
-# =====================================================================
-# 4. Stabilité des labels d'un millésime à l'autre
-# =====================================================================
-transitions <- base_mill %>%
-  arrange(numero, millesime) %>%
-  group_by(numero) %>%
-  mutate(fiab_prec  = lag(fiabilite),
-         score_prec = lag(score_fiab),
-         meth_prec  = lag(methode)) %>%
-  ungroup() %>%
-  filter(!is.na(fiab_prec)) %>%
-  mutate(chgt_fiab  = fiabilite != fiab_prec,
-         chgt_meth  = methode != meth_prec,
-         degradation = score_fiab < score_prec)
-
-count(transitions, fiab_prec, fiabilite)   # matrice de transition
-transitions %>%
-  group_by(millesime) %>%
-  summarise(part_chgt_fiab = mean(chgt_fiab),
-            part_chgt_meth = mean(chgt_meth),
-            n_degradations = sum(degradation, na.rm = TRUE),
-            degrad_sans_chgt_meth = sum(degradation & !chgt_meth, na.rm = TRUE))
-```
-
-## Focus sur les 15 premières dépenses fiscales
 
 Le tableau suivant suit l'évolution des 15 premières dépenses fiscales
 
@@ -1968,6 +1766,210 @@ tableau
 ```
 
 </details>
+
+## Évaluation des dépenses fiscales depuis 2024
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+# =====================================================================
+# 0. Nettoyage : fiabilité, méthode, changement de méthode
+# =====================================================================
+TE_fiab <- TE_complet %>%
+  mutate(
+    fiabilite = factor(coalesce(fiabilite_realise, "Non renseignée"),
+                       levels = c("Très bonne", "Bonne",
+                                  "Ordre de grandeur", "Non renseignée")),
+    score_fiab = case_when(fiabilite_realise == "Très bonne"        ~ 3,
+                           fiabilite_realise == "Bonne"             ~ 2,
+                           fiabilite_realise == "Ordre de grandeur" ~ 1),
+    methode = case_when(
+      str_detect(methode_chiffrage, "déclaratives")        ~ "Données fiscales",
+      str_detect(methode_chiffrage, "autres que fiscales") ~ "Données non fiscales",
+      str_detect(methode_chiffrage, "Simulation")          ~ "Simulation",
+      TRUE                                                 ~ "Non renseignée"),
+    chgt_methode = str_detect(str_to_lower(coalesce(changement_methode_chiffrage, "")), "^oui")
+  )
+
+# Une ligne par dépense x millésime (montant de l'année du PLF)
+base_mill <- TE_fiab %>% filter(annee_chiffree == millesime)
+
+# =====================================================================
+# 1. Fiabilité déclarée par millésime (nombre, montant, score)
+# =====================================================================
+tab_fiab <- base_mill %>%
+  group_by(millesime, fiabilite) %>%
+  summarise(n = n(), montant = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  group_by(millesime) %>%
+  mutate(part_n = n / sum(n), part_montant = montant / sum(montant)) %>%
+  ungroup()
+
+score_fiab <- base_mill %>%
+  group_by(millesime) %>%
+  summarise(
+    score_moyen   = mean(score_fiab, na.rm = TRUE),
+    score_pondere = weighted.mean(score_fiab[!is.na(score_fiab) & !is.na(montant_report)],
+                                  montant_report[!is.na(score_fiab) & !is.na(montant_report)]),
+    # Opacité : ordre de grandeur, non renseigné ou non chiffré
+    part_opaque_n = mean(fiabilite %in% c("Ordre de grandeur", "Non renseignée") |
+                           !is.na(code_non_chiffre)),
+    part_opaque_montant = sum(montant_report[fiabilite %in% c("Ordre de grandeur", "Non renseignée")],
+                              na.rm = TRUE) / sum(montant_report, na.rm = TRUE),
+    .groups = "drop")
+
+tab_fiab %>%
+  mutate(
+    millesime = as.numeric(as.character(millesime)),
+    label = paste0(
+      scales::number(part_montant * 100, accuracy = 0.1, decimal.mark = ","), " %\n",
+      scales::number(montant / 1000, accuracy = 0.1, big.mark = " ", decimal.mark = ","), " Md€"
+    )
+  ) %>%
+  ggplot(aes(x = millesime, y = part_montant, fill = fiabilite)) +
+
+  geom_col(
+    position = position_dodge(width = 0.9),
+    alpha = 0.8,
+    width = 0.9
+  ) +
+
+  geom_text(
+    aes(label = label, group = fiabilite),
+    position = position_dodge(width = 0.9),
+    vjust = -0.3,
+    size = 2.8,
+    lineheight = 0.9,
+    color = "black"
+  ) +
+
+  scale_fill_manual(
+    name = "Fiabilité du réalisé",
+    values = c(
+      "Très bonne"        = "#17689C",
+      "Bonne"             = "#4F9BCB",
+      "Ordre de grandeur" = "#E8A87C",
+      "Non renseignée"    = "grey75"
+    )
+  ) +
+
+  scale_x_continuous(breaks = 2024:2027, labels = paste("PLF", 2024:2027)) +
+
+  scale_y_continuous(
+    labels = scales::label_percent(decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.2))
+  ) +
+
+  labs(
+    title = "Fiabilité déclarée du chiffrage réalisé",
+    subtitle = "Part du coût total des dépenses fiscales, par niveau de fiabilité",
+    x = "",
+    y = "Part du coût total",
+    caption = "Note : montants de l'année du PLF (prévision N). Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA."
+  ) +
+
+  theme_minimal() +
+  theme(
+    legend.position = "top",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      hjust = 1,
+      size = 8,
+      margin = margin(t = 10)
+    )
+  )
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+#| eval: false
+# =====================================================================
+# 2. Fiabilité déclarée vs erreur de prévision constatée
+# =====================================================================
+real <- TE_fiab %>%
+  filter(statut == "realisation", !is.na(montant)) %>%
+  select(numero, annee_chiffree, realise = montant, millesime_real = millesime,
+         fiabilite, methode, chgt_methode)
+
+prev <- TE_fiab %>%
+  filter(statut == "prevision", !is.na(montant)) %>%
+  select(numero, annee_chiffree, prevu = montant, millesime_prev = millesime)
+
+erreurs <- prev %>%
+  inner_join(real, by = c("numero", "annee_chiffree")) %>%
+  filter(realise > 0) %>%
+  mutate(horizon    = annee_chiffree - millesime_prev,  # 0 = année du PLF, -1 = année en cours
+         ecart      = realise - prevu,
+         erreur_rel = ecart / realise,                   # > 0 : sous-estimation
+         erreur_abs = abs(erreur_rel))
+
+synthese_erreurs <- function(df, ...) {
+  df %>%
+    group_by(...) %>%
+    summarise(n = n(),
+              erreur_abs_mediane = median(erreur_abs),
+              biais_median       = median(erreur_rel),
+              erreur_ponderee    = sum(abs(ecart)) / sum(realise),
+              .groups = "drop")
+}
+
+synthese_erreurs(erreurs, fiabilite)
+synthese_erreurs(erreurs, fiabilite, horizon)
+kruskal.test(erreur_abs ~ fiabilite,
+             data = filter(erreurs, fiabilite != "Non renseignée"))
+
+ggplot(erreurs, aes(x = fiabilite, y = erreur_abs)) +
+  geom_boxplot(outlier.alpha = 0.3, fill = "#A6CEE3") +
+  coord_cartesian(ylim = c(0, 1)) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Erreur de prévision selon la fiabilité déclarée du réalisé",
+       x = NULL, y = "|réalisé - prévu| / réalisé") +
+  theme_minimal()
+
+# =====================================================================
+# 3. Méthodes de chiffrage
+# =====================================================================
+# Méthode x fiabilité, en montant (dernier millésime)
+base_mill %>%
+  filter(millesime == max(millesime)) %>%
+  count(methode, fiabilite, wt = montant_report, name = "montant") %>%
+  pivot_wider(names_from = fiabilite, values_from = montant, values_fill = 0)
+
+synthese_erreurs(erreurs, methode)
+synthese_erreurs(erreurs, chgt_methode)
+wilcox.test(erreur_abs ~ chgt_methode, data = erreurs)
+
+# =====================================================================
+# 4. Stabilité des labels d'un millésime à l'autre
+# =====================================================================
+transitions <- base_mill %>%
+  arrange(numero, millesime) %>%
+  group_by(numero) %>%
+  mutate(fiab_prec  = lag(fiabilite),
+         score_prec = lag(score_fiab),
+         meth_prec  = lag(methode)) %>%
+  ungroup() %>%
+  filter(!is.na(fiab_prec)) %>%
+  mutate(chgt_fiab  = fiabilite != fiab_prec,
+         chgt_meth  = methode != meth_prec,
+         degradation = score_fiab < score_prec)
+
+count(transitions, fiab_prec, fiabilite)   # matrice de transition
+transitions %>%
+  group_by(millesime) %>%
+  summarise(part_chgt_fiab = mean(chgt_fiab),
+            part_chgt_meth = mean(chgt_meth),
+            n_degradations = sum(degradation, na.rm = TRUE),
+            degrad_sans_chgt_meth = sum(degradation & !chgt_meth, na.rm = TRUE))
+```
 
 ## A qui profitent les dépenses fiscales ?
 

@@ -1,30 +1,21 @@
-#title-block-header.quarto-title-block.default {
-  /* fond */
+/* En-tête : bannière pleine largeur avec l'image en fond */
+#title-block-header.quarto-title-block.default .quarto-title-banner {
   background-image:
     linear-gradient(rgba(255,255,255,0.55), rgba(255,255,255,0.55)),
-    url("header_treemap.png");
-  background-size: cover;
-  background-position: center;
+    url("header_treemap.png") !important;
+  background-size: cover !important;
+  background-position: center !important;
   min-height: 400px;
-
-  /* pleine largeur */
-  grid-column: screen-start / screen-end !important;
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
-  padding-left: 0;
-  padding-right: 0;
+  margin: 0 !important;
+  padding-top: 0;
+  padding-bottom: 0;
 
   /* centrage vertical du titre */
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-content: center;
 }
 
-#title-block-header.quarto-title-block.default > * {
-  max-width: 900px;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 1.5rem;
+/* pas de blanc sous la bannière */
+#title-block-header.quarto-title-block.default {
+  margin-top: 0;
+  margin-block-end: 1.5rem;
 }
-
