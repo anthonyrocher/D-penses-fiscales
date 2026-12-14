@@ -840,108 +840,322 @@ ggplot(revisions, aes(x = factor(annee_chiffree), y = revision, fill = comparais
 
 </details>
 
+Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027. Attention, ce graphique est une tentative. Le changement de méthode est estimé car non communiqué dans le PLF 2027. Il s'ensuit que l'écart de prévision, fonction de ce dernier, pourra varier.
+
 ```{r}
 #| echo: false
 #| warning: false
 #| error: false
 #| fig-width: 10
 #| fig-height: 6.5
-annee_cible <- 2026
-plancher    <- 75000   # troncature de l'axe (M€)
+# ======================================================================
+# Cascade 2026 : du PLF 2026 au PLF 2027 (année chiffrée 2026)
+# Reproduit la logique du graphique n°1 / tableau n°5 de la NEB 2026
+# « Dépenses fiscales » (Cour des comptes), appliquée à l'année 2026.
+#
+# Pré-requis : le chunk de chargement de index.qmd a tourné
+#              (objets TE_panel, TE_chiffrage, TE_declassees).
+# Sources complémentaires codées en dur ci-dessous (avec la page) :
+#   - PLF 2027, V&M tome II, p. 23-25 : table de correspondance TVA
+#     (recodification CIBS) et renumérotations 120147 / 940103 ;
+#   - PLF 2026, V&M tome II, p. 34-35 : mesures proposées au PLF 2026
+#     et leur chiffrage 2026 (déjà intégrées au montant 2026 du PLF 2026).
+# ======================================================================
 
-# Attributs par dépense et par millésime
-attr_dep <- TE_complet %>%
-  filter(millesime %in% c(2026, 2027)) %>%
-  distinct(numero, millesime, creation, derniere_modification,
-           changement_methode_chiffrage) %>%
-  mutate(an_creation = as.integer(str_extract(creation, "\\d{4}")),
-         an_modif    = as.integer(str_extract(derniere_modification, "\\d{4}")),
-         chgt_meth   = str_detect(str_to_lower(coalesce(changement_methode_chiffrage, "")), "^oui"))
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(ggplot2)
+library(scales)
 
-# Montants 2026 dans chaque PLF, côte à côte
-m26 <- TE_chiffrage %>%
-  filter(annee_chiffree == annee_cible, millesime %in% c(2026, 2027)) %>%
+annee      <- 2026L
+plf_avant  <- 2026L
+plf_apres  <- 2027L
+
+# Les numéros sortent de en_texte() avec des espaces et sans le 0 initial
+norm_num <- function(x) str_pad(str_trim(x), 6, pad = "0")
+
+# ----------------------------------------------------------------------
+# 1. Montants 2026 dans chaque PLF (report des « nc » comme dans index.qmd)
+#    -> 88 269 M€ (PLF 2026) et 92 454 M€ (PLF 2027) : totaux officiels
+# ----------------------------------------------------------------------
+montants <- TE_chiffrage %>%
+  filter(annee_chiffree == annee, millesime %in% c(plf_avant, plf_apres)) %>%
+  mutate(numero = norm_num(numero)) %>%
   group_by(numero, millesime) %>%
-  summarise(m = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
-  pivot_wider(names_from = millesime, values_from = m, names_prefix = "plf_") %>%
-  left_join(filter(attr_dep, millesime == 2027) %>% select(-millesime), by = "numero") %>%
+  summarise(montant = sum(montant_report, na.rm = TRUE),
+            brut    = first(montant_brut), .groups = "drop")
+
+infos <- TE_panel %>%
+  filter(millesime %in% c(plf_avant, plf_apres)) %>%
+  mutate(numero = norm_num(numero)) %>%
+  select(numero, millesime, libelle_legislatif,
+         changement_methode_chiffrage, motif_creation_ou_suppression)
+
+# ----------------------------------------------------------------------
+# 2. Table de correspondance PLF 2026 -> PLF 2027
+#    (PLF 2027, V&M tome II, p. 23-25). « absorption » = fusion de deux
+#    dépenses dans une seule ; les montants sont alors additionnés.
+# ----------------------------------------------------------------------
+correspondance <- tribble(
+  ~numero_2026, ~numero_2027, ~sort,
+  "710110", "730704", "Renumérotation TVA",
+  "720201", "710202", "Renumérotation TVA",
+  "720206", "730304", "Renumérotation TVA",
+  "730205", "730601", "Renumérotation TVA",
+  "730206", "730601", "Absorption TVA",
+  "730207", "730602", "Absorption TVA",
+  "710107", "710102", "Absorption TVA",
+  "730208", "730102", "Renumérotation TVA",
+  "730210", "730702", "Renumérotation TVA",
+  "730212", "730308", "Renumérotation TVA",
+  "730213", "730502", "Renumérotation TVA",
+  "730214", "730101", "Renumérotation TVA",
+  "730216", "730701", "Renumérotation TVA",
+  "730218", "730401", "Renumérotation TVA",
+  "730221", "730602", "Renumérotation TVA",
+  "730222", "730703", "Renumérotation TVA",
+  "730223", "730501", "Renumérotation TVA",
+  "730226", "730403", "Renumérotation TVA",
+  "730227", "730705", "Renumérotation TVA",
+  "730232", "730402", "Renumérotation TVA",
+  "730234", "730504", "Renumérotation TVA",
+  "730236", "730503", "Renumérotation TVA",
+  "730301", "730238", "Renumérotation TVA",
+  "730305", "730237", "Renumérotation TVA",
+  "730306", "710201", "Renumérotation TVA",
+  "120147", "170202", "Renumérotation hors TVA",
+  "940103", "940205", "Renumérotation hors TVA"
+)
+
+# ----------------------------------------------------------------------
+# 3. Mesures proposées au PLF 2026 (PLF 2026, V&M tome II, p. 34-35)
+#    effet_df_2026 = effet sur le coût 2026 des dépenses fiscales, en M€
+#    (signe opposé à la colonne « recettes » du document ; ε et nc = 0).
+#    Une mesure non reprise en LFI 2026 « revient » dans le PLF 2027 :
+#    sa contribution à la cascade est alors -effet_df_2026.
+# ----------------------------------------------------------------------
+mesures_plf26 <- tribble(
+  ~numero,  ~type,          ~effet_df_2026,
+  "060102", "augmentation",   50,
+  "060105", "suppression",     0,
+  "110215", "suppression",  -229,
+  "110242", "suppression",  -225,
+  "120104", "suppression",     0,
+  "120116", "suppression",    -8,
+  "120129", "suppression",     0,
+  "120204", "suppression",  -621,
+  "160201", "suppression",     0,
+  "160303", "suppression",     0,
+  "190212", "suppression",   -41,
+  "800215", "suppression",  -148,
+  "930102", "suppression",     0,
+  "120117", "diminution",      0,
+  "040101", "diminution",     -1,
+  "040107", "diminution",     -2,
+  "040108", "diminution",      0,
+  "040109", "diminution",      0,
+  "040110", "diminution",      0,
+  "040111", "diminution",      0,
+  "040112", "diminution",      0,
+  "100201", "diminution",   -447,
+  "120401", "diminution",   -551,
+  "800216", "diminution",   -141
+)
+
+# Adoptée en LFI 2026 si le PLF 2027 cite la loi n° 2026-103 pour la dépense.
+# 060102 : la hausse de l'exonération figure bien dans le montant 2026 du
+# PLF 2027 (151 M€ contre 100 M€ en 2025), on la considère comme adoptée.
+cite_lfi26 <- infos %>%
+  filter(millesime == plf_apres,
+         str_detect(motif_creation_ou_suppression, "2026-103")) %>%
+  pull(numero)
+
+mesures_plf26 <- mesures_plf26 %>%
+  mutate(adoptee = numero %in% c(cite_lfi26, "060102"),
+         retrait = if_else(adoptee, 0, -effet_df_2026))
+
+# Mesures votées en LFI 2026 hors texte initial : on leur impute tout l'écart
+mesures_lfi26 <- setdiff(cite_lfi26, mesures_plf26$numero)
+
+# Classements / déclassements opérés au PLF 2027
+declassees <- TE_declassees %>%
+  filter(millesime == plf_apres, str_trim(declassement) == as.character(plf_apres - 1)) %>%
+  mutate(numero = norm_num(numero)) %>%
+  pull(numero)
+
+methode_flag <- infos %>%
+  filter(millesime == plf_apres, !is.na(changement_methode_chiffrage)) %>%
+  pull(numero)
+
+# ----------------------------------------------------------------------
+# 4. Appariement des deux PLF sur la numérotation du PLF 2027
+# ----------------------------------------------------------------------
+avant <- montants %>%
+  filter(millesime == plf_avant) %>%
+  left_join(correspondance, by = c("numero" = "numero_2026")) %>%
+  mutate(cle = coalesce(numero_2027, numero)) %>%
+  group_by(cle) %>%
+  summarise(numeros_2026 = paste(numero, collapse = " + "),
+            sort         = first(na.omit(sort)),
+            montant_2026 = sum(montant), .groups = "drop")
+
+apres <- montants %>%
+  filter(millesime == plf_apres) %>%
+  transmute(cle = numero, montant_2027 = montant)
+
+libelles <- infos %>%
+  arrange(desc(millesime)) %>%
+  distinct(numero, .keep_all = TRUE) %>%
+  select(cle = numero, libelle_legislatif)
+
+# ----------------------------------------------------------------------
+# 5. Ventilation de l'écart de chaque dépense, par ordre de priorité :
+#    périmètre > mesures nouvelles > recodification TVA > méthode > révision
+#    (une dépense peut contribuer à plusieurs barres : ex. 120401 =
+#     +551 M€ de mesure non adoptée et le reste en révision)
+# ----------------------------------------------------------------------
+controle <- full_join(avant, apres, by = "cle") %>%
+  left_join(libelles, by = "cle") %>%
+  left_join(select(mesures_plf26, cle = numero, retrait), by = "cle") %>%
   mutate(
-    dans_26 = !is.na(plf_2026),
-    dans_27 = !is.na(plf_2027),
-    delta   = coalesce(plf_2027, 0) - coalesce(plf_2026, 0),
-    composante = case_when(
-      !dans_26 & dans_27 & coalesce(an_creation, 0) >= 2025 ~ "Nouvelles mesures",
-      !(dans_26 & dans_27)                                   ~ "Changement de périmètre",
-      coalesce(an_modif, 0) >= 2025                          ~ "Nouvelles mesures",
-      chgt_meth                                              ~ "Changement de méthode",
-      TRUE                                                   ~ "Révision de prévision"
-    )
-  )
+    present_2026 = !is.na(montant_2026),
+    present_2027 = !is.na(montant_2027),
+    montant_2026 = coalesce(montant_2026, 0),
+    montant_2027 = coalesce(montant_2027, 0),
+    ecart        = montant_2027 - montant_2026,
 
-# Contrôle : la somme des composantes doit égaler l'écart total
-etapes <- c("Changement de périmètre", "Nouvelles mesures",
-            "Révision de prévision", "Changement de méthode")
+    motif_perimetre = case_when(
+      !present_2027 & numeros_2026 %in% declassees ~ "Déclassement (feuille 8 du PLF 2027)",
+      !present_2027                                 ~ "Suppression / extinction",
+      !present_2026                                 ~ "Classement ou création",
+      TRUE ~ NA_character_),
 
-decomp <- m26 %>%
-  count(composante, wt = delta, name = "valeur") %>%
-  right_join(tibble(composante = etapes), by = "composante") %>%
-  mutate(valeur = coalesce(valeur, 0)) %>%
-  arrange(match(composante, etapes))
+    perimetre = if_else(!is.na(motif_perimetre), ecart, 0),
+    reste     = ecart - perimetre,
 
-total_26 <- sum(m26$plf_2026, na.rm = TRUE)
-total_27 <- sum(m26$plf_2027, na.rm = TRUE)
-stopifnot(abs(total_26 + sum(decomp$valeur) - total_27) < 1e-6)
+    mesures   = case_when(
+      is.na(motif_perimetre) & !is.na(retrait) ~ retrait,
+      is.na(motif_perimetre) & cle %in% mesures_lfi26 ~ reste,
+      TRUE ~ 0),
+    reste     = reste - mesures,
 
-# Construction de la cascade
-cascade <- bind_rows(
-  tibble(composante = "Montant 2026\nselon PLF 2026", valeur = total_26, type = "total"),
-  decomp %>% mutate(type = if_else(valeur >= 0, "hausse", "baisse")),
-  tibble(composante = "Montant 2026\nselon PLF 2027", valeur = total_27, type = "total")
+    # écart restant des lignes TVA renumérotées / fusionnées par la
+    # recodification CIBS (hors lignes dont le chiffrage a changé de méthode)
+    recodif_tva = if_else(coalesce(sort, "") %in% c("Renumérotation TVA", "Absorption TVA") &
+                            !cle %in% methode_flag, reste, 0),
+    reste     = reste - recodif_tva,
+
+    methode   = if_else(cle %in% methode_flag, reste, 0),
+    revision  = reste - methode
+  ) %>%
+  select(cle, numeros_2026, libelle_legislatif, montant_2026, montant_2027,
+         ecart, perimetre, motif_perimetre, mesures, recodif_tva,
+         methode, revision, sort) %>%
+  arrange(desc(abs(ecart)))
+
+# Contrôle : la somme des composantes redonne bien l'écart
+stopifnot(with(controle, all(abs(perimetre + mesures + recodif_tva +
+                                   methode + revision - ecart) < 1e-6)))
+
+# ----------------------------------------------------------------------
+# 6. Données de la cascade
+# ----------------------------------------------------------------------
+total_avant <- sum(controle$montant_2026)
+total_apres <- sum(controle$montant_2027)
+
+etapes <- tibble(
+  etape = c(paste0("PLF ", plf_avant),
+            "Changement\nde périmètre",
+            "Recodification\nTVA (CIBS)",
+            "Mesures nouvelles\n(LFI 2026)",
+            "Changement\nde méthode",
+            "Révision\nde prévision",
+            paste0("PLF ", plf_apres)),
+  valeur = c(total_avant,
+             sum(controle$perimetre),
+             sum(controle$recodif_tva),
+             sum(controle$mesures),
+             sum(controle$methode),
+             sum(controle$revision),
+             total_apres),
+  type = c("total", rep("variation", 5), "total")
 ) %>%
   mutate(
-    id    = row_number(),
-    fin   = if_else(type == "total", valeur,
-                    total_26 + cumsum(if_else(type == "total", 0, valeur))),
-    debut = if_else(type == "total", plancher, fin - valeur),
-    etiquette_x = str_replace(composante, "^(Changement de|Révision de|Nouvelles) ", "\\1\n"),
+    fin   = if_else(type == "total", valeur, total_avant + cumsum(if_else(type == "total", 0, valeur))),
+    debut = if_else(type == "total", 0, fin - valeur),
+    couleur = case_when(type == "total" ~ "Total",
+                        valeur >= 0     ~ "Hausse",
+                        TRUE            ~ "Baisse"),
+    x = row_number(),
     label = if_else(type == "total",
-                    scales::number(valeur / 1000, accuracy = 0.1, decimal.mark = ","),
-                    scales::number(valeur / 1000, accuracy = 0.1, decimal.mark = ",",
-                                   style_positive = "plus")),
-    y_lab = pmax(debut, fin)
+                    number(valeur / 1000, accuracy = 0.01, decimal.mark = ","),
+                    number(valeur / 1000, accuracy = 0.01, decimal.mark = ",",
+                           style_positive = "plus")),
+    y_label = pmax(debut, fin)
   )
 
-ggplot(cascade) +
-  geom_rect(aes(xmin = id - 0.4, xmax = id + 0.4,
-                ymin = debut - plancher, ymax = fin - plancher, fill = type),
-            alpha = 0.85) +
-  geom_segment(data = filter(cascade, id < max(id)),
-               aes(x = id + 0.4, xend = id + 0.6, y = fin - plancher, yend = fin - plancher),
-               linetype = "dotted", colour = "grey40") +
-  geom_text(aes(x = id, y = y_lab - plancher, label = label), vjust = -0.5, size = 3.5) +
-  scale_fill_manual(values = c(total = "#17689C", hausse = "#2E9E4F", baisse = "#D64545"),
-                    guide = "none") +
-  scale_x_continuous(breaks = cascade$id, labels = cascade$etiquette_x) +
-  scale_y_continuous(
-    labels = function(y) scales::number((y + plancher) / 1000, big.mark = " ", decimal.mark = ","),
-    expand = expansion(mult = c(0, 0.15))
-  ) +
-  labs(title    = "Du PLF 2026 au PLF 2027 : décomposition de la révision du coût 2026",
-       subtitle = "En Md€",
-       x = "", y = "Montant (en Md€)",
-       caption  = "Note : axe vertical tronqué à 75 Md€. Chaque dépense est affectée à une seule composante (ordre de priorité : périmètre, nouvelles mesures, méthode, révision).") +
-  theme_minimal() +
-  theme(panel.grid.major.x = element_blank(),
-        panel.grid.minor.x = element_blank(),
-        plot.caption.position = "plot",
-        plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10)))
+# print(select(etapes, etape, valeur, debut, fin))
 
-# Pour contrôler : les principales dépenses de chaque composante
-m26 %>% group_by(composante) %>% slice_max(abs(delta), n = 5) %>%
-  select(composante, numero, plf_2026, plf_2027, delta)
+# ----------------------------------------------------------------------
+# 7. Graphique (axe tronqué, comme dans index.qmd)
+# ----------------------------------------------------------------------
+base <- 80000   # troncature de l'axe en M€
+haut <- max(etapes$fin, etapes$debut) * 1.03
+
+cascade_2026 <- ggplot(etapes) +
+  geom_rect(aes(xmin = x - 0.4, xmax = x + 0.4,
+                ymin = pmax(debut, base), ymax = fin, fill = couleur),
+            alpha = 0.85) +
+  geom_segment(data = filter(etapes, x < max(x)),
+               aes(x = x + 0.4, xend = x + 0.6, y = fin, yend = fin),
+               linetype = "dotted", colour = "grey40") +
+  geom_text(aes(x = x, y = y_label, label = label),
+            vjust = -0.5, size = 3.5) +
+  scale_fill_manual(values = c("Total" = "#17689C",
+                               "Hausse" = "#2E9E4F",
+                               "Baisse" = "#D64545"),
+                    guide = "none") +
+  scale_x_continuous(breaks = etapes$x, labels = etapes$etape) +
+  scale_y_continuous(labels = function(x) number(x / 1000, accuracy = 1,
+                                                 big.mark = " ", decimal.mark = ",")) +
+  coord_cartesian(ylim = c(base, haut), expand = FALSE) +
+  labs(
+    title    = "Du PLF 2026 au PLF 2027 : coût des dépenses fiscales en 2026",
+    subtitle = "Décomposition de l'écart de prévision pour l'année 2026 (en Md€)",
+    x = "", y = "Montant (en Md€)",
+    caption  = paste0(
+      "Note : axe vertical tronqué à ", base / 1000, " Md€. Montants « nc » reportés (dernier montant connu).\n",
+      "Changement de méthode : écart total des dépenses signalées « changement de méthode » au PLF 2027 (révision incluse).\n",
+      "Sources : PLF 2026 et PLF 2027, Voies et moyens tome II ; ventilation par dépense (voir table de contrôle).")
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10))
+  )
+
+cascade_2026
+
+# ----------------------------------------------------------------------
+# 8. Table de contrôle : dépenses qui contribuent à chaque barre
+# ----------------------------------------------------------------------
+# controle_long <- controle %>%
+#   pivot_longer(c(perimetre, recodif_tva, mesures, methode, revision),
+#                names_to = "composante", values_to = "montant") %>%
+#   filter(montant != 0) %>%
+#   select(composante, cle, numeros_2026, libelle_legislatif,
+#          montant_2026, montant_2027, ecart, montant, motif_perimetre) %>%
+#   arrange(composante, desc(abs(montant)))
+# 
+# controle_long %>%
+#   group_by(composante) %>%
+#   summarise(n_depenses = n(), total_Md = sum(montant) / 1000)
 ```
 
-Une façon de visualiser les deux graphiques précédents en un seul est proposé dans le graphique suivant, où les 15 premières dépenses fiscales sont labelisés. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
+Une façon de visualiser les ordres de grandeurs des différentes dépenses fiscales est présentée sur le graphique suivant, où les 15 premières dépenses fiscales sont labelisées. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
 
 ```{r}
 #| include: false
@@ -1929,11 +2143,21 @@ ggplot(donnees_plot, aes(x = annee_chiffree, group = millesime)) +
   )
 ```
 
+::: callout-caution
+Attention, le graphique ci-dessus est à interpréter avec prudence. La définition de la norme fiscale reste obscure. Si certains déclassements s'apparentent à des dépenses fiscales qui ne disent pas leur nom (et par conséquence leur chiffre), d'autres, comme le régime mère-fille (premier poste), modifieraient certainement les comportements s'ils prenaient fin.
+:::
+
 ## Les recommendations de la Cour des comptes ont-elles été prises en comptes ?
 
 ```{r}
 #| eval: false
-
+# 1. (Recommandation nouvelle) : À compter du PLF 2027, ventiler par impôt les dépenses
+# fiscales regroupées dans la catégorie Impôts sur le revenu (IR) et sur les sociétés (IS).
+# (DLF).
+# 2. (recommandation nouvelle) : Dès 2027, poursuivre et amplifier le programme d’évaluation
+# systématique des dépenses fiscales en priorisant les plus coûteuses, sur la base d’un
+# calendrier d’évaluation systématique inscrit dans le cadre de la prochaine loi de
+# programmation des finances publiques. (DB, DLF).
 ```
 
 ## Données
