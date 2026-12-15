@@ -638,6 +638,7 @@ TE_complet_et_declassees <- bind_rows(
 
 ```{r}
 #| include: false
+# Stats sur le nombre de DF et de déclassements
 TE_complet_et_declassees %>%
   filter(statut == "prevision") %>%       # ou à adapter selon ton besoin
   group_by(millesime, annee_chiffree) %>%
@@ -1768,6 +1769,62 @@ tableau
 </details>
 
 ## Évaluation des dépenses fiscales depuis 2024
+
+On peut d'abord compter le nombre et la part de dépenses fiscales qui sont évaluées ou non d'année en année.
+
+Dans les annexes, on trouve l'indication suivante :
+
+-   Légende :" - " (tiret) aucun effet budgétaure, " ε " montant inférieur à 0,5 M€ non calculé, " nc " montant non calculé
+
+Dans les graphiques précédents, " ε " est compté comme 0, ce qui signifie une minoration des totaux calculés. Il s'agit de comprendre ici si les évaluations sont actualisées fréquement.
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+nc_tab <- TE_chiffrage %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  mutate(code = str_to_lower(str_squish(as.character(montant_brut))),
+         est_nc = code %in% c("nc", "n.c.", "n.c")) %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(n = n(), nc = sum(est_nc, na.rm = TRUE), .groups = "drop") %>%
+  mutate(cellule = sprintf("%d (%.1f %%)", nc, 100 * nc / n)) %>%
+  select(millesime, annee_chiffree, cellule) %>%
+  pivot_wider(names_from = annee_chiffree, values_from = cellule,
+              values_fill = "–") %>%
+  arrange(millesime)
+
+nc_tab %>%
+  kable(col.names = c("PLF", names(nc_tab)[-1]),
+        align = c("l", rep("c", ncol(nc_tab) - 1)),
+        caption = "Dépenses fiscales non chiffrées (nc), par PLF et année chiffrée") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE) %>%
+  add_header_above(c(" " = 1, "Année chiffrée" = ncol(nc_tab) - 1)) %>%
+  footnote(general = "Nombre de dépenses « nc » (part dans le total des dépenses du PLF).")
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+TE_chiffrage %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  mutate(nc = str_to_lower(str_squish(as.character(montant_brut))) == "nc") %>%
+  arrange(numero, annee_chiffree, millesime) %>%
+  group_by(numero, annee_chiffree) %>%
+  mutate(transition = case_when(
+    lag(nc) == FALSE & nc ~ "chiffré → nc",
+    lag(nc) == TRUE & !nc ~ "nc → chiffré")) %>%
+  ungroup() %>%
+  count(millesime, transition) %>%
+  filter(!is.na(transition)) %>%
+  pivot_wider(names_from = transition, values_from = n, values_fill = 0) %>%
+  kable(caption = "Changements de statut de chiffrage d'un PLF à l'autre") %>%
+  kable_styling(full_width = FALSE)
+```
+
+On va désormais se concentrer sur celles qui sont évaluées.
 
 ```{r}
 #| echo: false
