@@ -2030,7 +2030,7 @@ transitions %>%
 
 ## A qui profitent les dépenses fiscales ?
 
-Les annexes contiennent une rubrique "bénéficiaires" qu'on va explorer dans cette section.
+Les annexes contiennent une rubrique "bénéficiaires" qu'on va explorer dans cette section. Reprenons un diagramme pour avoir une idée des proportions
 
 ```{r}
 #| include: false
@@ -2111,6 +2111,84 @@ p_benef <- TE_complet %>%
 #| fig-width: 10
 #| fig-height: 6.5
 p_benef
+```
+
+Un graphique à bulle :
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+bulles <- TE_complet %>%
+  filter(millesime == 2027, annee_chiffree == 2027) %>%
+  mutate(rang = min_rank(desc(montant_report)),
+         beneficiaire_nombre = suppressWarnings(as.numeric(beneficiaire_nombre)),
+         cm_df = montant_report * 1e6 / beneficiaire_nombre) %>%
+  filter(beneficiaire_nombre > 0, montant_report > 0) %>%
+  mutate(part_cout = montant_report / sum(montant_report)) %>%
+  arrange(desc(part_cout))                                # grosses bulles dessinées en premier
+
+ggplot(bulles, aes(x = beneficiaire_nombre, y = cm_df)) +
+  geom_point(aes(size = part_cout, colour = beneficiaire_nature), alpha = 0.6) +
+  geom_text(
+    data = filter(bulles, rang <= 15),
+    aes(label = rang), colour = "grey15", fontface = "bold", size = 3.6
+  ) +
+  geom_text(
+    data = filter(bulles, rang <= 15),
+    aes(label = rang), colour = "white", fontface = "bold", size = 3.3
+  ) +
+  scale_x_log10(labels = label_number(scale_cut = cut_short_scale())) +
+  scale_y_log10(labels = label_number(suffix = " €", big.mark = " ")) +
+  scale_size_area(max_size = 18, labels = label_percent(accuracy = 0.1),
+                  name = "Part du coût total") +
+  labs(x = "Nombre de bénéficiaires (**échelle log**)",
+       y = "Coût moyen par bénéficiaire (**échelle log**)",
+       colour = "Bénéficiaires",
+       title = "Dépenses fiscales : bénéficiaires et coût moyen, PLF 2027",
+       caption = "Note : Les axes sont en logarithmes. Les nombres représentent les 15 premières dépenses fiscales en 2027.") +
+  scale_colour_manual(values = c("#2E6F9E", "#E08A2C", "#3A9A6B", "#B5476B", "#7A68A6", "#8C8C8C")) +
+  theme(
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      hjust = 1,
+      size = 8,
+      margin = margin(t = 10)
+    )) +
+  theme_minimal()
+```
+
+Le graphique montre une relation nettement décroissante entre le nombre de bénéficiaires et le coût moyen des dépenses fiscales toutes comprises (en partie liée à la construction du graphique). Deux catégories apparaissent : celles dont le coût moyen est élevé pour peu de bénéficiaires qui profitent plus aux entreprises, et celles dont le coût moyen est relativement faible pour beaucoup de bénéficiaires qui profitent plutôt aux ménages. Il faut être prudent car les bénéficiaires sont différents par nature, et on ne peut pas comparer directement les valeurs entre types de bénéficiaires.
+
+Intéressons nous aux 15 premières dépenses fiscales selon leurs coûts moyens :
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+bulles %>%
+  slice_max(cm_df, n = 15, with_ties = FALSE) %>%
+  transmute(
+    ` ` = row_number(),
+    `N°` = numero,
+    `Dépense fiscale` = libelle_legislatif,
+    `Bénéficiaires` = beneficiaire_nature,
+    `Nombre` = format(beneficiaire_nombre, big.mark = " ", scientific = FALSE),
+    `Coût 2027 (M€)` = format(round(montant_report), big.mark = " "),
+    `Coût moyen (€)` = format(round(cm_df), big.mark = " ", scientific = FALSE),
+    `Rang coût total` = rang
+  ) %>%
+  kable(align = "rllrrrrr",
+        caption = "Top 15 des dépenses fiscales par coût moyen par bénéficiaire, PLF 2027") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE, font_size = 13) %>%
+  column_spec(3, width = "40%") %>%
+  column_spec(7, bold = TRUE) %>%
+  scroll_box(width = "100%", height = "300px")
 ```
 
 ## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?

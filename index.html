@@ -950,13 +950,198 @@ Année chiffrée
 </section>
 <section id="a-qui-profitent-les-dépenses-fiscales" class="level2">
 <h2 class="anchored" data-anchor-id="a-qui-profitent-les-dépenses-fiscales">A qui profitent les dépenses fiscales ?</h2>
-<p>Les annexes contiennent une rubrique “bénéficiaires” qu’on va explorer dans cette section.</p>
+<p>Les annexes contiennent une rubrique “bénéficiaires” qu’on va explorer dans cette section. Reprenons un diagramme pour avoir une idée des proportions</p>
 <div class="cell">
 <div class="cell-output-display">
 <div>
 <figure class="figure">
 <p><img src="index_files/figure-html/unnamed-chunk-19-1.png" class="img-fluid figure-img" width="960"></p>
 </figure>
+</div>
+</div>
+</div>
+<p>Un graphique à bulle :</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="index_files/figure-html/unnamed-chunk-20-1.png" class="img-fluid figure-img" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Le graphique montre une relation nettement décroissante entre le nombre de bénéficiaires et le coût moyen des dépenses fiscales toutes comprises (en partie liée à la construction du graphique). Deux catégories apparaissent : celles dont le coût moyen est élevé pour peu de bénéficiaires qui profitent plus aux entreprises, et celles dont le coût moyen est relativement faible pour beaucoup de bénéficiaires qui profitent plutôt aux ménages. Il faut être prudent car les bénéficiaires sont différents par nature, et on ne peut pas comparer directement les valeurs entre types de bénéficiaires.</p>
+<p>Intéressons nous aux 15 premières dépenses fiscales selon leurs coûts moyens :</p>
+<div class="cell">
+<div class="cell-output-display">
+<div style="border: 1px solid #ddd; padding: 0px; overflow-y: scroll; height:300px; overflow-x: scroll; width:100%; ">
+<table class="table table-striped table-hover table-condensed caption-top table-sm small">
+<caption>Top 15 des dépenses fiscales par coût moyen par bénéficiaire, PLF 2027</caption>
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;"></th>
+<th data-quarto-table-cell-role="th" style="text-align: left; position: sticky; top: 0; background-color: #FFFFFF;">N°</th>
+<th data-quarto-table-cell-role="th" style="text-align: left; position: sticky; top: 0; background-color: #FFFFFF;">Dépense fiscale</th>
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;">Bénéficiaires</th>
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;">Nombre</th>
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;">Coût 2027 (M€)</th>
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;">Coût moyen (€)</th>
+<th data-quarto-table-cell-role="th" style="text-align: right; position: sticky; top: 0; background-color: #FFFFFF;">Rang coût total</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1</td>
+<td style="text-align: left;">210333</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt au titre des investissements dans l'industrie verte (C3IV)</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">116</td>
+<td style="text-align: right; font-weight: bold;">14 500 000</td>
+<td style="text-align: right;">108</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2</td>
+<td style="text-align: left;">320119</td>
+<td style="text-align: left; width: 40%;">Détermination du résultat imposable des entreprises de transport maritime en fonction du tonnage de leurs navires</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">83</td>
+<td style="text-align: right;">320</td>
+<td style="text-align: right; font-weight: bold;">3 855 422</td>
+<td style="text-align: right;">61</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3</td>
+<td style="text-align: left;">990202</td>
+<td style="text-align: left; width: 40%;">Tarifs réduits de la taxe sur les déchets mis en décharge applicables dans les collectivités d'outre-mer relevant de l'article 73 de la Constitution pour les déchets non dangereux</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: right; font-weight: bold;">3 571 429</td>
+<td style="text-align: right;">182</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">4</td>
+<td style="text-align: left;">320136</td>
+<td style="text-align: left; width: 40%;">Crédit d’impôt à raison des investissements effectués dans le secteur du logement social dans les départements d’outre-mer</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">168</td>
+<td style="text-align: right; font-weight: bold;">2 754 098</td>
+<td style="text-align: right;">86</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">5</td>
+<td style="text-align: left;">300210</td>
+<td style="text-align: left; width: 40%;">Exonération des sociétés de placement à prépondérance immobilière à capital variable (SPPICAV)</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">262</td>
+<td style="text-align: right;">642</td>
+<td style="text-align: right; font-weight: bold;">2 450 382</td>
+<td style="text-align: right;">33</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">6</td>
+<td style="text-align: left;">300206</td>
+<td style="text-align: left; width: 40%;">Exonérations des produits retirés par les sociétés d'investissements immobiliers cotées, ainsi que par leurs filiales ou des filiales de sociétés de placement à prépondérance immobilière à capital variable ou des filiales conjointes de ces dernières sociétés, et provenant de la location d'immeubles, de la sous-location des immeubles pris en crédit bail ou dont la jouissance a été conférée à titre temporaire par l'Etat, une collectivité territoriale ou leurs établissements publics, de certains droits réels immobiliers et de certaines plus-values de cession</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;">471</td>
+<td style="text-align: right; font-weight: bold;">2 102 679</td>
+<td style="text-align: right;">44</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">7</td>
+<td style="text-align: left;">320140</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt pour dépenses de production exécutive d'œuvres cinématographiques et audiovisuelles étrangères</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">149</td>
+<td style="text-align: right; font-weight: bold;">1 986 667</td>
+<td style="text-align: right;">91</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">210326</td>
+<td style="text-align: left; width: 40%;">Taxation au taux de 10% des revenus issus de certains actifs de propriété industrielle</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">1 243</td>
+<td style="text-align: right;">1 554</td>
+<td style="text-align: right; font-weight: bold;">1 250 201</td>
+<td style="text-align: right;">17</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">9</td>
+<td style="text-align: left;">300203</td>
+<td style="text-align: left; width: 40%;">Exonération des sociétés de capital-risque (SCR)</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">107</td>
+<td style="text-align: right;">102</td>
+<td style="text-align: right; font-weight: bold;">953 271</td>
+<td style="text-align: right;">113</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">320121</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt pour dépenses de production déléguée d'œuvres cinématographiques ou audiovisuelles</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">178</td>
+<td style="text-align: right;">145</td>
+<td style="text-align: right; font-weight: bold;">814 607</td>
+<td style="text-align: right;">93</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">11</td>
+<td style="text-align: left;">990301</td>
+<td style="text-align: left; width: 40%;">Exonération de la taxe sur les déchets incinérés pour les déchets non dangereux réceptionnés dans une installation classée autorisée au titre de la co-incinération</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right; font-weight: bold;">500 000</td>
+<td style="text-align: right;">280</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">12</td>
+<td style="text-align: left;">320135</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt pour les entreprises de création de jeux vidéo</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">113</td>
+<td style="text-align: right;">53</td>
+<td style="text-align: right; font-weight: bold;">469 027</td>
+<td style="text-align: right;">145</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">13</td>
+<td style="text-align: left;">200302</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt en faveur de la recherche</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">17 079</td>
+<td style="text-align: right;">7 382</td>
+<td style="text-align: right; font-weight: bold;">432 227</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">14</td>
+<td style="text-align: left;">320129</td>
+<td style="text-align: left; width: 40%;">Crédit d'impôt pour dépenses de production d'oeuvres audiovisuelles</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">433</td>
+<td style="text-align: right;">169</td>
+<td style="text-align: right; font-weight: bold;">390 300</td>
+<td style="text-align: right;">85</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">15</td>
+<td style="text-align: left;">320147</td>
+<td style="text-align: left; width: 40%;">Créance d’impôt sur les sociétés en faveur du logement locatif intermédiaire</td>
+<td style="text-align: right;">Entreprises</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right; font-weight: bold;">363 636</td>
+<td style="text-align: right;">258</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
 </div>
@@ -967,7 +1152,7 @@ Année chiffrée
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="index_files/figure-html/unnamed-chunk-20-1.png" class="img-fluid figure-img" width="960"></p>
+<p><img src="index_files/figure-html/unnamed-chunk-22-1.png" class="img-fluid figure-img" width="960"></p>
 </figure>
 </div>
 </div>
