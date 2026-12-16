@@ -2191,6 +2191,54 @@ bulles %>%
   scroll_box(width = "100%", height = "300px")
 ```
 
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+lorenz_base <- TE_complet %>%
+  filter(annee_chiffree == millesime, montant_report > 0) %>%
+  mutate(type = case_when(
+    beneficiaire_nature %in% c("Ménages", "Entreprises") ~ beneficiaire_nature,
+    TRUE ~ "Autres"))
+
+calc_lorenz <- function(df) {
+  df %>%
+    arrange(montant_report, .by_group = TRUE) %>%
+    mutate(n = n(),
+           part_dep  = row_number() / n,
+           part_cout = cumsum(montant_report) / sum(montant_report)) %>%
+    # point d'origine pour que la courbe parte de (0,0)
+    group_modify(~ bind_rows(tibble(part_dep = 0, part_cout = 0), .x))
+}
+
+lorenz_type <- lorenz_base %>%
+  filter(type %in% c("Ménages", "Entreprises")) %>%
+  group_by(type, millesime) %>% calc_lorenz() %>% ungroup()
+
+lorenz_global <- lorenz_base %>%
+  filter(millesime == 2026) %>%
+  group_by(millesime) %>% calc_lorenz() %>% ungroup() %>%
+  select(part_dep, part_cout)
+
+ggplot(lorenz_type, aes(part_dep, part_cout)) +
+  geom_abline(linetype = "dashed", colour = "grey60") +
+  geom_line(data = lorenz_global, colour = "grey75", linewidth = 1.2) +
+  geom_line(aes(colour = factor(millesime)), linewidth = 0.8) +
+  facet_wrap(~ type) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  scale_colour_manual(values = c("#C6DBEF", "#6BAED6", "#2171B5", "#08306B"),
+                      name = "PLF") +
+  coord_equal() +
+  labs(x = "Part cumulée des dépenses fiscales (des moins aux plus coûteuses)",
+       y = "Part cumulée du coût total",
+       title = "Concentration du coût des dépenses fiscales",
+       subtitle = "En gris : ensemble des dépenses, PLF 2026") +
+  theme_minimal()
+```
+
 ## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?
 
 ```{r}
