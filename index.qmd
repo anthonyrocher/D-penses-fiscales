@@ -2113,7 +2113,7 @@ p_benef <- TE_complet %>%
 p_benef
 ```
 
-Un graphique à bulle :
+Le graphique à bulle suivant montre la relation entre le coût moyen par bénéficiaire et le nombre de bénéficiaires. C'est une relation décroissante par construction, dont témoignent les courbes d'isocoût. L'information qui nous intéresse porte surtout sur la nature des bénéficiaires :
 
 ```{r}
 #| echo: false
@@ -2128,36 +2128,51 @@ bulles <- TE_complet %>%
          cm_df = montant_report * 1e6 / beneficiaire_nombre) %>%
   filter(beneficiaire_nombre > 0, montant_report > 0) %>%
   mutate(part_cout = montant_report / sum(montant_report)) %>%
-  arrange(desc(part_cout))                                # grosses bulles dessinées en premier
+  arrange(desc(part_cout))
+
+x_min <- min(bulles$beneficiaire_nombre); x_max <- max(bulles$beneficiaire_nombre)
+y_min <- min(bulles$cm_df);               y_max <- max(bulles$cm_df)
+
+isocouts <- tibble(
+  cout  = c(1e8, 1e9, 1e10),
+  label = c("100 M€", "1 Md€", "10 Md€")
+) %>%
+  mutate(x     = pmax(x_min, cout / y_max),
+         xend  = pmin(x_max, cout / y_min) * 1.3,
+         y     = cout / x,
+         yend  = cout / xend,
+         xline = xend * 3,
+         yline = cout / xline)
 
 ggplot(bulles, aes(x = beneficiaire_nombre, y = cm_df)) +
+  geom_segment(data = isocouts,
+               aes(x = x, xend = xline, y = y, yend = yline),
+               inherit.aes = FALSE,
+               linetype = "dashed", colour = "grey60", linewidth = 0.4) +
+  geom_text(data = isocouts, aes(x = xend, y = yend, label = label),
+            inherit.aes = FALSE, colour = "grey40", size = 3,
+            angle = -30, hjust = 0, vjust = -0.4, nudge_x = 0.05) +
   geom_point(aes(size = part_cout, colour = beneficiaire_nature), alpha = 0.6) +
-  geom_text(
-    data = filter(bulles, rang <= 15),
-    aes(label = rang), colour = "grey15", fontface = "bold", size = 3.6
-  ) +
-  geom_text(
-    data = filter(bulles, rang <= 15),
-    aes(label = rang), colour = "white", fontface = "bold", size = 3.3
-  ) +
+  geom_text(data = filter(bulles, rang <= 15),
+            aes(label = rang), colour = "grey15", fontface = "bold", size = 3.6) +
+  geom_text(data = filter(bulles, rang <= 15),
+            aes(label = rang), colour = "white", fontface = "bold", size = 3.3) +
   scale_x_log10(labels = label_number(scale_cut = cut_short_scale())) +
   scale_y_log10(labels = label_number(suffix = " €", big.mark = " ")) +
   scale_size_area(max_size = 18, labels = label_percent(accuracy = 0.1),
                   name = "Part du coût total") +
-  labs(x = "Nombre de bénéficiaires (**échelle log**)",
-       y = "Coût moyen par bénéficiaire (**échelle log**)",
+  scale_colour_manual(values = c("#2E6F9E", "#E08A2C", "#3A9A6B",
+                                 "#B5476B", "#7A68A6", "#8C8C8C")) +
+  coord_cartesian(clip = "off") +
+  labs(x = "Nombre de bénéficiaires (échelle log)",
+       y = "Coût moyen par bénéficiaire (échelle log)",
        colour = "Bénéficiaires",
        title = "Dépenses fiscales : bénéficiaires et coût moyen, PLF 2027",
-       caption = "Note : Les axes sont en logarithmes. Les nombres représentent les 15 premières dépenses fiscales en 2027.") +
-  scale_colour_manual(values = c("#2E6F9E", "#E08A2C", "#3A9A6B", "#B5476B", "#7A68A6", "#8C8C8C")) +
-  theme(
-    plot.caption.position = "plot",
-    plot.caption = element_text(
-      hjust = 1,
-      size = 8,
-      margin = margin(t = 10)
-    )) +
-  theme_minimal()
+       caption = "Note : Les axes sont en logarithmes. Les pointillés sont des droites d'isocoût : le long de chacune, nombre de bénéficiaires × coût moyen\nreste constant (coût total de 100 M€, 1 Md€ ou 10 Md€). Une bulle située au-dessus d'une droite coûte plus que ce montant.\nLes nombres représentent les 15 premières dépenses fiscales en 2027.") +
+  theme_minimal() +
+  theme(plot.caption.position = "plot",
+        plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10)),
+        plot.margin = margin(5, 30, 5, 5))
 ```
 
 Le graphique montre une relation nettement décroissante entre le nombre de bénéficiaires et le coût moyen des dépenses fiscales toutes comprises (en partie liée à la construction du graphique). Deux catégories apparaissent : celles dont le coût moyen est élevé pour peu de bénéficiaires qui profitent plus aux entreprises, et celles dont le coût moyen est relativement faible pour beaucoup de bénéficiaires qui profitent plutôt aux ménages. Il faut être prudent car les bénéficiaires sont différents par nature, et on ne peut pas comparer directement les valeurs entre types de bénéficiaires.
@@ -2190,6 +2205,8 @@ bulles %>%
   column_spec(7, bold = TRUE) %>%
   scroll_box(width = "100%", height = "300px")
 ```
+
+Le graphique à bulles suggère une forte concentration des dépenses fiscales. Les courbes de Lorenz permettent de mieux visualiser cette concentration :
 
 ```{r}
 #| echo: false
@@ -2237,6 +2254,53 @@ ggplot(lorenz_type, aes(part_dep, part_cout)) +
        title = "Concentration du coût des dépenses fiscales",
        subtitle = "En gris : ensemble des dépenses, PLF 2026") +
   theme_minimal()
+```
+
+Les courbes de Lorenz, très éloignées de la diagonale qui représente l'égalité parfaite, montrent effectivement des dépenses fiscales très concentrées. Le tableau suivant montre les coefficients de Gini pour chaque année entre 2024 et 2027, calculés comme les aires entre la diagonale et les courbes. Ce permettra de mieux les distinguer :
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+calc_gini <- function(df) {
+  df %>%
+    arrange(part_dep, .by_group = TRUE) %>%
+    summarise(gini = 1 - sum((part_dep - lag(part_dep, default = 0)) *
+                             (part_cout + lag(part_cout, default = 0))),
+              n = max(n, na.rm = TRUE),
+              .groups = "drop")
+}
+
+gini_type <- lorenz_type %>% group_by(type, millesime) %>% calc_gini()
+
+gini_global <- lorenz_base %>%
+  group_by(millesime) %>% calc_lorenz() %>% calc_gini()
+
+library(kableExtra)
+
+gini_tab <- bind_rows(
+  gini_global %>% mutate(type = "Ensemble"),
+  gini_type
+) %>%
+  mutate(valeur = paste0(formatC(gini, format = "f", digits = 3, decimal.mark = ","),
+                         " (", n, ")"),
+         type = factor(type, levels = c("Ensemble", "Ménages", "Entreprises"))) %>%
+  select(millesime, type, valeur) %>%
+  arrange(type) %>%
+  pivot_wider(names_from = type, values_from = valeur) %>%
+  arrange(millesime)
+
+gini_tab %>%
+  kbl(col.names = c("PLF", "Ensemble", "Ménages", "Entreprises"),
+      align = c("l", "c", "c", "c"),
+      caption = "Coefficients de Gini du coût des dépenses fiscales") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE, position = "center") %>%
+  add_header_above(c(" " = 1, "Coefficient de Gini (nombre de dépenses)" = 3)) %>%
+  row_spec(0, bold = TRUE) %>%
+  column_spec(1, bold = TRUE) %>%
+  footnote(general = "Gini calculé sur le chiffrage de l'année du PLF, dépenses de montant positif. 0 = coût réparti également entre les dépenses, 1 = coût concentré sur une seule.",
+           general_title = "Note : ", footnote_as_chunk = TRUE)
 ```
 
 ## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?

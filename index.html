@@ -960,7 +960,7 @@ Année chiffrée
 </div>
 </div>
 </div>
-<p>Un graphique à bulle :</p>
+<p>Le graphique à bulle suivant montre la relation entre le coût moyen par bénéficiaire et le nombre de bénéficiaires. C’est une relation décroissante par construction, dont témoignent les courbes d’isocoût. L’information qui nous intéresse porte surtout sur la nature des bénéficiaires :</p>
 <div class="cell">
 <div class="cell-output-display">
 <div>
@@ -1145,6 +1145,7 @@ Année chiffrée
 </div>
 </div>
 </div>
+<p>Le graphique à bulles suggère une forte concentration des dépenses fiscales. Les courbes de Lorenz permettent de mieux visualiser cette concentration :</p>
 <div class="cell">
 <div class="cell-output-display">
 <div>
@@ -1154,6 +1155,68 @@ Année chiffrée
 </div>
 </div>
 </div>
+<p>Les courbes de Lorenz, très éloignées de la diagonale qui représente l’égalité parfaite, montrent effectivement des dépenses fiscales très concentrées. Le tableau suivant montre les coefficients de Gini pour chaque année entre 2024 et 2027, calculés comme les aires entre la diagonale et les courbes. Ce permettra de mieux les distinguer :</p>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-striped table-hover table-condensed caption-top table-sm small">
+<caption>Coefficients de Gini du coût des dépenses fiscales</caption>
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th" style="text-align: left; empty-cells: hide; border-bottom: hidden;"></th>
+<th colspan="3" data-quarto-table-cell-role="th" style="text-align: center; border-bottom: hidden; padding-bottom: 0; padding-left: 3px; padding-right: 3px;"><div style="border-bottom: 1px solid #ddd; padding-bottom: 5px; ">
+Coefficient de Gini (nombre de dépenses)
+</div></th>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th" style="text-align: left; font-weight: bold;">PLF</th>
+<th data-quarto-table-cell-role="th" style="text-align: center; font-weight: bold;">Ensemble</th>
+<th data-quarto-table-cell-role="th" style="text-align: center; font-weight: bold;">Ménages</th>
+<th data-quarto-table-cell-role="th" style="text-align: center; font-weight: bold;">Entreprises</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left; font-weight: bold;">2024</td>
+<td style="text-align: center;">0,800 (306)</td>
+<td style="text-align: center;">0,793 (137)</td>
+<td style="text-align: center;">0,803 (152)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left; font-weight: bold;">2025</td>
+<td style="text-align: center;">0,802 (329)</td>
+<td style="text-align: center;">0,800 (139)</td>
+<td style="text-align: center;">0,800 (164)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left; font-weight: bold;">2026</td>
+<td style="text-align: center;">0,811 (322)</td>
+<td style="text-align: center;">0,813 (136)</td>
+<td style="text-align: center;">0,795 (159)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left; font-weight: bold;">2027</td>
+<td style="text-align: center;">0,817 (323)</td>
+<td style="text-align: center;">0,807 (138)</td>
+<td style="text-align: center;">0,815 (164)</td>
+</tr>
+</tbody><tfoot>
+<tr class="odd">
+<td style="text-align: left; padding: 0;"><span style="font-style: italic;">Note : </span> <sup></sup> Gini calculé sur le chiffrage de l'année du PLF, dépenses de montant positif. 0 = coût réparti également entre les dépenses, 1 = coût concentré sur une seule.</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+</tr>
+</tfoot>
+
+</table>
+</div>
+</div>
 </section>
 <section id="comment-évoluent-les-montants-totaux-en-intégrant-les-déclassements-toujours-effectifs" class="level2">
 <h2 class="anchored" data-anchor-id="comment-évoluent-les-montants-totaux-en-intégrant-les-déclassements-toujours-effectifs">Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?</h2>
@@ -1161,7 +1224,7 @@ Année chiffrée
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="index_files/figure-html/unnamed-chunk-23-1.png" class="img-fluid figure-img" width="960"></p>
+<p><img src="index_files/figure-html/unnamed-chunk-24-1.png" class="img-fluid figure-img" width="960"></p>
 </figure>
 </div>
 </div>
