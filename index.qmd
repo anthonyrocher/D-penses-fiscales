@@ -894,6 +894,152 @@ TE_chiffrage %>%
         plot.caption.position = "plot")
 ```
 
+## Ancienne convention
+
+Les graphiques précédents reposent sur une nouvelle convention \[expliquer en quoi elle consiste\]. Les graphiques suivant reprennent les précédents en comparant les deux conventions.
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+# ======================================================================
+# Montants réalisés et prévisionnels des PLF — nouvelle et ancienne
+# convention TVA superposées (ancienne convention en pointillés)
+# Pré-requis : TE_chiffrage (chunk de chargement de index.qmd)
+#              + table TE_tva_apu.csv (annexes « TVA toutes APU »)
+# ======================================================================
+chemin_apu <- "/Users/anthony/Desktop/Cour des comptes/données/TE_tva_apu.csv"
+TE_tva_apu <- read.csv(chemin_apu)
+
+# Transferts aux autres APU (coût APU - coût État) + franchise en base,
+# par millésime et année chiffrée (PLF 2025 à 2027)
+transferts_apu <- TE_tva_apu %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(transfert = sum(transfert, na.rm = TRUE), .groups = "drop")
+
+# PLF 2024 : pas d'annexe APU publiée -> agrégats NEB 2026 (tableau n° 3)
+neb_plf24 <- tibble(
+  millesime      = 2024L,
+  annee_chiffree = 2022:2024,
+  cost_neb       = c(95300, 92300, 90000)
+)
+
+plancher <- 75000  # troncature de l'axe vertical
+
+couts_conventions <- TE_chiffrage %>%
+  filter(annee_chiffree %in% 2024:2027) %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(nouvelle = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  left_join(transferts_apu, by = c("millesime", "annee_chiffree")) %>%
+  left_join(neb_plf24,      by = c("millesime", "annee_chiffree")) %>%
+  mutate(ancienne = if_else(millesime == 2024L, cost_neb, nouvelle + transfert)) %>%
+  select(millesime, annee_chiffree, nouvelle, ancienne) %>%
+  pivot_longer(c(nouvelle, ancienne), names_to = "convention", values_to = "cost") %>%
+  mutate(
+    annee_chiffree = as.numeric(as.character(annee_chiffree)),
+    cost_plot = cost - plancher,
+    millesime = factor(millesime),
+    # label in Md€ with a French format (e.g. 91,2)
+    label = scales::number(cost / 1000, accuracy = 0.1,
+                           big.mark = " ", decimal.mark = ",")
+  )
+
+nouvelle_conv <- filter(couts_conventions, convention == "nouvelle")
+ancienne_conv <- filter(couts_conventions, convention == "ancienne")
+
+ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime)) +
+
+  # Ancienne convention : contour en pointillés
+  geom_col(
+    data = ancienne_conv,
+    aes(linetype = "Ancienne convention"),
+    position = position_dodge(width = 0.9),
+    width = 0.9,
+    fill = NA,
+    colour = "grey30",
+    linewidth = 0.4
+  ) +
+
+  # Nouvelle convention : barres pleines (graphique d'origine)
+  geom_col(
+    aes(fill = millesime),
+    position = position_dodge(width = 0.9),
+    alpha = 0.6,
+    width = 0.9
+  ) +
+
+  geom_text(
+    aes(label = label),
+    position = position_dodge(width = 0.9),
+    vjust = -0.5,
+    size = 3.5,
+    color = "black"
+  ) +
+
+  geom_text(
+    data = ancienne_conv,
+    aes(label = label),
+    position = position_dodge(width = 0.9),
+    vjust = -0.5,
+    size = 3.2,
+    fontface = "italic",
+    color = "grey30"
+  ) +
+
+  scale_fill_manual(
+    name = "PLF",
+    values = c(
+      "2024" = "#D6E8F2",
+      "2025" = "#A6CEE3",
+      "2026" = "#4F9BCB",
+      "2027" = "#17689C"
+    )
+  ) +
+
+  scale_linetype_manual(
+    name = NULL,
+    values = c("Ancienne convention" = "dashed"),
+    guide = guide_legend(override.aes = list(fill = NA, colour = "grey30"))
+  ) +
+
+  scale_x_continuous(breaks = 2024:2027) +
+
+  scale_y_continuous(
+    breaks = seq(0, 35000, 5000),
+    labels = function(x) scales::number((x + plancher) / 1000,
+                                        big.mark = " ", decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+
+  labs(
+    title = "Montants réalisés et prévisionnels des PLF",
+    subtitle = "Nouvelle convention (barres pleines) et ancienne convention (pointillés)",
+    x = "",
+    y = "Montant (en Md€)",
+    caption = paste(
+      "Note : axe vertical tronqué à 75 Md€. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA.",
+      "Ancienne convention : dépenses fiscales de TVA chiffrées avant transferts aux collectivités et à la Sécurité sociale (annexes « TVA toutes APU » des PLF 2025 à 2027).",
+      "Franchise en base de TVA (740104) incluse, comme dans la NEB 2026 de la Cour des comptes. Dispositifs déclassés au PLF 2027 (720106, 720107, 720108, 720207) exclus.",
+      "Montants « nc » reportés au dernier montant connu, pour le coût État comme pour le coût toutes APU. PLF 2024 : agrégat de la NEB 2026, faute d’annexe APU publiée.",
+      sep = "\n"
+    )
+  ) +
+
+  theme_minimal() +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      hjust = 1,
+      size = 8,
+      margin = margin(t = 10)
+    )
+  )
+```
+
 ## Décomposition des écarts de prévision pour 2026 (PLF 2026 vs. PLF 2027)
 
 Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027. Attention, ce graphique est une tentative. Le changement de méthode est estimé car non communiqué dans le PLF 2027. Il s'ensuit que l'écart de prévision, fonction de ce dernier, pourra varier.
