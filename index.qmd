@@ -43,6 +43,7 @@ library(scales)
 library(ggtext)
 library(patchwork)
 library(purrr)
+library(tidyverse)
 
 chemin_TE_25 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF25 - Voies et moyens T2 - Depenses fiscales.xls"
 
@@ -843,6 +844,55 @@ ggplot(revisions, aes(x = factor(annee_chiffree), y = revision, fill = comparais
 ```
 
 </details>
+
+Enfin, on peut rapporter la part des dépenses fiscales aux dépenses publiques.
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 4.5
+# Chiffres de les comptes de l'INSEE, année 2023, 2024, 2025
+dp <- tibble(annee_chiffree = c(2023, 2024, 2025),
+             dp  = c(1608300, 1672600, 1714100),
+             pib = c(2833800, 2935200, 2991100))
+
+TE_chiffrage %>%
+  filter(statut == "realisation", annee_chiffree != 2022) %>%
+  group_by(annee_chiffree) %>%
+  summarise(totaux = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  left_join(dp, by = "annee_chiffree") %>%
+  mutate(df_sur_dp  = totaux / dp,
+         df_sur_pib = totaux / pib) %>%
+  pivot_longer(c(df_sur_dp, df_sur_pib),
+               names_to = "indicateur", values_to = "part") %>%
+  mutate(indicateur = recode(indicateur,
+                             df_sur_dp  = "En % des dépenses publiques",
+                             df_sur_pib = "En % du PIB")) %>%
+  ggplot(aes(x = annee_chiffree, y = part, colour = indicateur)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  geom_text(aes(label = scales::label_percent(accuracy = 0.01, decimal.mark = ",")(part)),
+            vjust = -1.2, size = 3.5, colour = "grey20", show.legend = FALSE) +
+  scale_colour_manual(values = c("En % des dépenses publiques" = "#2171B5",
+                                 "En % du PIB" = "#E6550D")) +
+  scale_x_continuous(breaks = 2023:2025) +
+  scale_y_continuous(labels = scales::label_percent(accuracy = 1),
+                     limits = c(0, 0.07), expand = expansion(mult = c(0, 0.02))) +
+  labs(title = "Poids des dépenses fiscales",
+       x = NULL, y = NULL, colour = NULL,
+       caption = "Note : coûts en réalisation, d'après les annexes Voies et moyens (tome II) des PLF.\nDépenses publiques : ensemble des administrations publiques, en M€.\nNouvelle convention.") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank(),
+        legend.position = "top",
+        legend.justification = "left",
+        plot.title = element_text(face = "bold"),
+        plot.title.position = "plot",
+        plot.caption = element_text(hjust = 0, size = 8, colour = "grey40"),
+        plot.caption.position = "plot")
+```
 
 ## Décomposition des écarts de prévision pour 2026 (PLF 2026 vs. PLF 2027)
 
@@ -1767,6 +1817,201 @@ tableau
 ```
 
 </details>
+
+## Les programmes des dépenses fiscales 
+
+Commençons par un diagramme pour avoir une idée des programmes et de leurs parts dans les dépenses fiscales :
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 4.5
+labels_prog <- c(
+  "Impulsion et coordination de la politique d'aménagement du territoire" = "Aménagement du territoire",
+  "Politique de la ville" = "Politique de la ville",
+  "Conditions de vie outre-mer" = "Vie outre-mer",
+  "Presse et médias" = "Presse et médias",
+  "Énergie, climat et après-mines" = "Énergie, climat",
+  "Handicap et dépendance" = "Handicap et dépendance",
+  "Urbanisme, territoires et amélioration de l'habitat" = "Urbanisme et habitat",
+  "Prévention des risques" = "Prévention des risques",
+  "Agriculture et agroalimentaire" = "Agriculture",
+  "Paysages, eau et biodiversité" = "Eau et biodiversité",
+  "Accès au droit et à la justice" = "Accès au droit",
+  "Français à l'étranger et affaires consulaires" = "Français de l'étranger",
+  "Développement des entreprises et régulations" = "Développement des entreprises",
+  "Reconnaissance et réparation en faveur du monde combattant, mémoire et liens avec la Nation" = "Anciens combattants",
+  "Patrimoines" = "Patrimoines",
+  "Inclusion sociale et protection des personnes" = "Inclusion sociale",
+  "Jeunesse et vie associative" = "Jeunesse et associations",
+  "Amélioration de la qualité de l'emploi et des relations du travail" = "Qualité de l'emploi",
+  "Épargne" = "Épargne",
+  "Gestion fiscale et financière de l'État et du secteur public local" = "Gestion fiscale",
+  "Vie de l'élève" = "Vie de l'élève",
+  "Recherche et enseignement supérieur en matière économique et industrielle" = "Recherche économique et industrielle",
+  "Forêt" = "Forêt",
+  "Vie étudiante" = "Vie étudiante",
+  "Livre et industries culturelles" = "Livre et culture",
+  "Accompagnement des mutations économiques et développement de l'emploi" = "Développement de l'emploi",
+  "Création" = "Création",
+  "Coordination du travail gouvernemental" = "Coordination gouvernementale",
+  "Protection maladie" = "Protection maladie",
+  "Sécurité civile" = "Sécurité civile",
+  "Préparation et emploi des forces" = "Forces armées",
+  "Soutien de la politique de la défense" = "Défense",
+  "Police nationale" = "Police nationale",
+  "Aide à l'accès au logement" = "Accès au logement",
+  "Hébergement, parcours vers le logement et insertion des personnes vulnérables" = "Hébergement et insertion",
+  "Prévention, sécurité sanitaire et offre de soins" = "Santé",
+  "Sport" = "Sport",
+  "Aide économique et financière au développement" = "Aide au développement",
+  "Recherches scientifiques et technologiques pluridisciplinaires" = "Recherche scientifique",
+  "Emploi outre-mer" = "Emploi outre-mer",
+  "Mer, pêche et aquaculture" = "Mer et pêche",
+  "Stratégies économiques" = "Stratégies économiques",
+  "Infrastructures et services de transports" = "Transports",
+  "Enseignement supérieur et recherche agricoles" = "Recherche agricole",
+  "Transports aériens, surveillance et certification" = "Transport aérien",
+  "Conduite et pilotage des politiques de l'écologie, du développement et de la mobilité durables" = "Pilotage écologie",
+  "Indemnisation des victimes des persécutions antisémites et des actes de barbarie pendant la seconde guerre mondiale" = "Victimes de persécutions",
+  "Facilitation et sécurisation des échanges" = "Échanges (douanes)",
+  "Accès et retour à l'emploi" = "Retour à l'emploi",
+  "Service public de l'énergie" = "Service public de l'énergie",
+  "Plan France Très haut débit" = "Très haut débit",
+  "Non rattaché" = "Non rattaché"
+)
+
+base_prog <- TE_complet %>%
+  filter(millesime == 2027, annee_chiffree == 2027, montant_report > 0) %>%
+  mutate(programme_libelle = case_when(
+    str_detect(programme_libelle, "^Compétitivité et durabilité de l'agriculture") ~ "Agriculture et agroalimentaire",
+    programme_libelle %in% c("Affaires maritimes, pêche et aquaculture",
+                             "Mer, pêche et aquaculture") ~ "Mer, pêche et aquaculture",
+    TRUE ~ coalesce(programme_libelle, "Non rattaché")),
+    prog = as.character(fct_lump_n(programme_libelle, n = 10,
+                                   w = pmax(coalesce(montant_report, 0), 0),
+                                   other_level = "Autres programmes"))) %>%
+  group_by(programme_libelle) %>%
+  mutate(cout_prog = sum(montant_report)) %>%
+  ungroup() %>%
+  arrange(desc(cout_prog), numero) %>%
+  mutate(rang_prog = dense_rank(desc(cout_prog)),
+         lab_prog = if_else(rang_prog <= 15,
+                            coalesce(unname(labels_prog[programme_libelle]), programme_libelle),
+                            ""),
+         lab = paste0("d", row_number())) %>%
+  as.data.frame()
+
+tm_prog <- treemap(base_prog,
+                   index = c("programme_libelle", "lab"),
+                   vSize = "montant_report",
+                   vColor = "prog",
+                   type = "categorical",
+                   algorithm = "pivotSize",
+                   mirror.x = TRUE, mirror.y = TRUE,
+                   draw = FALSE)
+
+tm_df <- as_tibble(tm_prog$tm) %>%
+  mutate(programme_libelle = as.character(programme_libelle),
+         lab = as.character(lab),
+         xmax = x0 + w, ymax = y0 + h)
+
+data_prog <- tm_df %>%
+  filter(!is.na(lab)) %>%
+  left_join(distinct(base_prog, programme_libelle, prog), by = "programme_libelle") %>%
+  mutate(prog = fct_reorder(prog, vSize, .fun = sum, .desc = TRUE) %>%
+           fct_relevel("Autres programmes", after = Inf))
+
+blocs_prog <- tm_df %>%
+  filter(is.na(lab)) %>%
+  left_join(distinct(base_prog, programme_libelle, lab_prog), by = "programme_libelle") %>%
+  filter(lab_prog != "")
+
+palette_prog <- setNames(
+  c("#E8A87C", "#7FA3C0", "#E6D690", "#D4807A", "#A590BA",
+    "#E3B1C4", "#7DB8B0", "#9DBF8E", "#C9A27E", "#8FB3D9", "#BDBDB5"),
+  levels(data_prog$prog))
+
+ggplot() +
+  geom_rect(data = data_prog,
+            aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, fill = prog),
+            colour = "black", linewidth = 0.2) +
+  geom_rect(data = blocs_prog,
+            aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax),
+            fill = NA, colour = "black", linewidth = 0.4) +
+  geom_fit_text(data = blocs_prog,
+                aes(xmin = x0, xmax = xmax, ymin = y0, ymax = ymax, label = lab_prog),
+                colour = "grey10", fontface = "bold", min.size = 6, reflow = TRUE) +
+  scale_fill_manual(values = palette_prog, guide = "none") +
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_continuous(expand = c(0, 0)) +
+  labs(title = "Les dépenses fiscales prévues pour 2027, par programme",
+       caption = "Source : Annexe Tome II Voies et Moyens\nNote : seules les dépenses fiscales chiffrées apparaissent. Chaque rectangle est une dépense fiscale ; en gris, les programmes hors des 10 plus coûteux.") +
+  theme_void() +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+        plot.title = element_text(size = 18, face = "bold", hjust = 0.5, margin = margin(b = 2)),
+        plot.subtitle = element_text(size = 11, hjust = 0.5, margin = margin(b = 5)),
+        plot.caption = element_text(size = 8, hjust = 0, colour = "grey40"),
+        plot.margin = margin(15, 10, 10, 10))
+```
+
+Le graphique suivant sert à montrer la part de ces programmes dans les dépenses publiques :
+
+```{r}
+#| echo: false
+#| warning: false
+#| error: false
+#| fig-width: 10
+#| fig-height: 6.5
+dp <- tibble(annee_chiffree = c(2023, 2024, 2025),
+             dp = c(1608300, 1672600, 1714100))
+
+parts_prog <- TE_complet %>%
+  filter(statut == "realisation", annee_chiffree != 2022) %>%
+  mutate(programme_libelle = case_when(
+    str_detect(programme_libelle, "^Compétitivité et durabilité de l'agriculture") ~ "Agriculture et agroalimentaire",
+    programme_libelle %in% c("Affaires maritimes, pêche et aquaculture",
+                             "Mer, pêche et aquaculture") ~ "Mer, pêche et aquaculture",
+    TRUE ~ coalesce(programme_libelle, "Non rattaché")),
+    programme = fct_lump_n(programme_libelle, n = 10,
+                           w = pmax(coalesce(montant_report, 0), 0),
+                           other_level = "Autres programmes")) %>%
+  group_by(annee_chiffree, programme) %>%
+  summarise(montant = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
+  left_join(dp, by = "annee_chiffree") %>%
+  mutate(part_dp = montant / dp) %>%
+  group_by(annee_chiffree) %>%
+  mutate(part_df = montant / sum(montant)) %>%
+  ungroup()
+
+parts_prog %>%
+  mutate(programme = fct_reorder(programme, part_dp, .fun = sum) %>%
+           fct_relevel("Autres programmes")) %>%   # « Autres » en bas de la pile
+  ggplot(aes(x = annee_chiffree, y = part_dp, fill = programme)) +
+  geom_area(colour = "white", linewidth = 0.3, alpha = 0.9) +
+  stat_summary(aes(group = 1), fun = sum, geom = "line",
+               colour = "grey15", linewidth = 0.8) +
+  stat_summary(aes(group = 1, label = scales::label_percent(accuracy = 0.01, decimal.mark = ",")(after_stat(y))),
+               fun = sum, geom = "text", vjust = -0.8, size = 3.3, colour = "grey15") +
+  scale_x_continuous(breaks = 2023:2025) +
+  scale_y_continuous(labels = scales::label_percent(accuracy = 1),
+                     expand = expansion(mult = c(0, 0.08))) +
+  scale_fill_manual(values = c("grey80", RColorBrewer::brewer.pal(10, "Paired")),
+                    labels = scales::label_wrap(45), name = NULL) +
+  labs(title = "Poids des dépenses fiscales dans les dépenses publiques, par programme",
+       x = NULL, y = "Part des dépenses publiques",
+       caption = "Note : coûts en réalisation, d'après les annexes Voies et moyens (tome II) des PLF.\nLes 10 programmes les plus coûteux sur 2023-2025, les autres sont regroupés.") +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+        legend.position = "right", legend.text = element_text(size = 8),
+        plot.title = element_text(face = "bold"), plot.title.position = "plot",
+        plot.caption = element_text(hjust = 0, size = 8, colour = "grey40"),
+        plot.caption.position = "plot")
+```
+
+Les programmes sont particulièment restés stables en proportion des dépenses publiques de 2024 à 2025, avec une légère augmentation l'année précédente.
 
 ## Évaluation des dépenses fiscales depuis 2024
 
