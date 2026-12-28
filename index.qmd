@@ -1775,6 +1775,156 @@ Le PLF 2027 annonce pour 2026 un écart de **+4,6 Md€** « par rapport aux pr�
 L'écart vient de quatre dépenses fiscales de TVA déclassées au PLF 2027 (720106, 720107, 720108 et 720207). Elles comptaient pour `r md(decl_2026, FALSE)` dans la prévision du PLF 2026 et ne figurent plus dans le total du PLF 2027. Si on les retire aussi de la prévision initiale, l'écart devient **`r md(ecart_2026_hors)`**, soit le montant annoncé.
 :::
 
+## Dépenses fiscales notables
+
+La Cour des comptes constatait dans la dernière NEB que la révision du pacte Dutreil d'à peu près 4 Md€ en 2024 contribuait de façon écrasante à l'augmentation du montant des dépenses fiscales. Dans le même esprit, on regarde ici les part contributives des plus grandes augmentations / baisses, toujours pour l'année 2026.
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 7
+# ======================================================================
+# Dépenses qui expliquent la révision de 2026, du PLF 2026 au PLF 2027
+# Pré-requis : la cascade (objets controle, montants, correspondance)
+# ======================================================================
+n_hausses <- 10   # nombre de dépenses affichées
+n_baisses <- 5
+
+# Libellés raccourcis, par numéro au PLF 2027. Une dépense absente de la liste
+# garde son libellé législatif, coupé à 45 caractères.
+labels_revision <- c(
+  "940102" = "Exonération véhicules élec./hydrogène",
+  "120401" = "Abattement 10 % pensions/retraites",
+  "120204" = "Exonération IJ longue maladie",
+  "100201" = "Abattement personnes âgées ou invalides",
+  "210326" = "Taux de 10 % sur les revenus de brevets",
+  "820203" = "Tarif réduit électricité électro-intensifs",
+  "110215" = "Réduction IR scolarité secondaire",
+  "110242" = "Réduction IR scolarité supérieur",
+  "800215" = "Tarif particulier carburant B100",
+  "130201" = "Déduction réparations et amélioration",
+  "200302" = "Crédit Impôt Recherche",
+  "120124" = "Exonération salariés détachés à l'étranger",
+  "720107" = "TVA services des associations agréées",
+  "520110" = "Pacte Dutreil",
+  "060201" = "Pertes de récoltes ou de bétail"
+)
+
+pal_motifs <- c(
+  "Révision de prévision"        = "#17689C",
+  "Mesures nouvelles (LFI 2026)" = "#E6A03C",
+  "Changement de méthode"        = "#7E57C2",
+  "Recodification TVA (CIBS)"    = "#5BB5A2",
+  "Changement de périmètre"      = "#9A9A9A"
+)
+
+# Dépenses dont le montant 2026 est non chiffré (nc) dans l'un des deux PLF
+cles_nc <- montants %>%
+  filter(str_to_lower(str_squish(brut)) == "nc") %>%
+  left_join(correspondance, by = c("numero" = "numero_2026")) %>%
+  mutate(cle = if_else(millesime == plf_avant, coalesce(numero_2027, numero), numero)) %>%
+  pull(cle)
+
+# --- 1. Écart par dépense et par motif ---
+# Si les motifs d'une même dépense jouent en sens contraire, le plus faible
+# est déduit du principal : la barre a toujours la longueur de l'écart total.
+par_motif <- controle %>%
+  filter(ecart != 0) %>%
+  select(cle, libelle_legislatif, ecart,
+         "Révision de prévision"        = revision,
+         "Mesures nouvelles (LFI 2026)" = mesures,
+         "Changement de méthode"        = methode,
+         "Recodification TVA (CIBS)"    = recodif_tva,
+         "Changement de périmètre"      = perimetre) %>%
+  pivot_longer(all_of(names(pal_motifs)), names_to = "motif", values_to = "montant") %>%
+  group_by(cle) %>%
+  mutate(oppose  = sum(montant[sign(montant) != sign(ecart)]),
+         montant = if_else(sign(montant) == sign(ecart), montant, 0),
+         montant = if_else(row_number() == which.max(abs(montant)),
+                           montant + oppose, montant)) %>%
+  ungroup() %>%
+  select(-oppose)
+
+stopifnot(abs(sum(par_motif$montant) - (total_apres - total_avant)) < 1e-6)
+
+# --- 2. Principales dépenses, les autres sont regroupées ---
+hausses <- controle %>% slice_max(ecart, n = n_hausses, with_ties = FALSE) %>% pull(cle)
+baisses <- controle %>% slice_min(ecart, n = n_baisses, with_ties = FALSE) %>% pull(cle)
+n_autres_h <- sum(controle$ecart > 0) - n_hausses
+n_autres_b <- sum(controle$ecart < 0) - n_baisses
+
+df_rev <- par_motif %>%
+  mutate(
+    libelle = coalesce(unname(labels_revision[cle]),
+                       str_trunc(libelle_legislatif, 45)),
+    libelle = paste0(libelle, if_else(cle %in% cles_nc, " *", "")),
+    groupe  = case_when(
+      cle %in% hausses ~ 1,
+      ecart > 0        ~ 2,
+      cle %in% baisses ~ 3,
+      TRUE             ~ 4),
+    libelle = case_when(
+      groupe == 2 ~ paste0("Autres hausses (", n_autres_h, " dépenses)"),
+      groupe == 4 ~ paste0("Autres baisses (", n_autres_b, " dépenses)"),
+      TRUE        ~ libelle)
+  ) %>%
+  group_by(groupe, libelle, motif) %>%
+  summarise(montant = sum(montant), .groups = "drop") %>%
+  group_by(libelle) %>%
+  mutate(total = sum(montant)) %>%
+  ungroup() %>%
+  arrange(groupe, desc(abs(total))) %>%
+  mutate(libelle = fct_rev(fct_inorder(libelle)),
+         motif   = factor(motif, levels = names(pal_motifs)))
+
+# --- 3. Graphique ---
+md_signe <- function(x) number(x / 1000, accuracy = 0.1, decimal.mark = ",",
+                               style_positive = "plus", style_negative = "minus")
+
+ggplot(df_rev, aes(x = montant, y = libelle)) +
+  geom_col(aes(fill = motif), width = 0.7, alpha = 0.9,
+           position = position_stack(reverse = TRUE)) +
+  geom_vline(xintercept = 0, colour = "grey30", linewidth = 0.4) +
+  geom_text(data = distinct(df_rev, libelle, total),
+            aes(x = total, label = number(total, accuracy = 1, big.mark = " ",
+                                          style_positive = "plus", style_negative = "minus"),
+                hjust = if_else(total > 0, -0.15, 1.15)),
+            size = 3.3) +
+  scale_fill_manual(values = pal_motifs, name = NULL) +
+  scale_x_continuous(breaks = seq(-3000, 4000, 1000),
+                     labels = label_number(big.mark = " ", style_negative = "minus"),
+                     expand = expansion(mult = 0.12)) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  labs(
+    title    = "Dépenses fiscales qui expliquent la révision de 2026",
+    subtitle = paste0("Écart entre le PLF 2026 et le PLF 2027 : ", md_signe(total_apres - total_avant),
+                      " Md€, soit ", md_signe(sum(pmax(controle$ecart, 0))), " Md€ de hausses et ",
+                      md_signe(sum(pmin(controle$ecart, 0))), " Md€ de baisses"),
+    x = "Révision du coût estimé pour 2026 (en M€)", y = NULL,
+    caption = paste0(
+      "* Montant 2026 non chiffré (nc) dans au moins un des deux PLF, remplacé par le dernier montant connu.\n",
+      "Mesures nouvelles : principalement des mesures du PLF 2026 non reprises en loi de finances. ",
+      "Nouvelle convention.\n",
+      "Motifs de la cascade ; quand ils jouent en sens contraire pour une même dépense, seul leur solde est représenté.\n",
+      "Sources : PLF 2026 et PLF 2027, Voies et moyens tome II.")
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.y    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    axis.text.y           = element_text(size = 10, colour = "grey15"),
+    legend.position       = "top",
+    legend.justification  = "left",
+    plot.title.position   = "plot",
+    plot.caption.position = "plot",
+    plot.caption          = element_text(hjust = 0, size = 8, colour = "grey40",
+                                         margin = margin(t = 10))
+  )
+```
+
+L'éxonération des véhicules éléc./hydrogène attire particulièrmement l'attention.
+
 ## Focus sur les 15 premières dépenses fiscales
 
 Une façon de visualiser les ordres de grandeurs des différentes dépenses fiscales est présentée sur le graphique suivant, où les 15 premières dépenses fiscales sont labelisées. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
