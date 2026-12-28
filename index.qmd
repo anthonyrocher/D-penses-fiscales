@@ -24,9 +24,10 @@ Ce travail se fonde sur les données qui figurent dans les annexes Excel des ann
 :::
 
 ```{r}
+#| label: parametres
+#| include: false
 #| warning: false
 #| message: false
-#| include: false
 # Librairies utilisées
 library(readxl)
 library(dplyr)
@@ -45,7 +46,37 @@ library(patchwork)
 library(purrr)
 library(tidyverse)
 
-chemin_TE_25 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF25 - Voies et moyens T2 - Depenses fiscales.xls"
+# ----------------------------------------------------------------------
+# Paramètres : à adapter ici, et seulement ici
+# ----------------------------------------------------------------------
+# Dossier qui contient les annexes des PLF (avec / à la fin)
+dossier <- "/Users/anthony/Desktop/Cour des comptes/données/"
+
+# Ancienne convention : compter la franchise en base de TVA (740104) dans les
+# totaux ? Choix retenu : FALSE, car c'est une modalité particulière
+# d'imposition et non une dépense fiscale. TRUE redonne les totaux publiés par
+# la NEB 2026 pour 2025 (PLF 2025) et pour 2024 à 2026 (PLF 2026).
+inclure_franchise <- FALSE
+
+# ----------------------------------------------------------------------
+# Graphiques en colonnes par année chiffrée et par PLF
+# ----------------------------------------------------------------------
+# Colonnes de même largeur chaque année, quel que soit le nombre de PLF
+largeur <- 0.3
+
+# Position des colonnes, centrées sur l'année ; à appeler dans un mutate()
+# groupé par année chiffrée
+position_colonnes <- function(annee, millesime) {
+  annee + (row_number(millesime) - (n() + 1) / 2) * largeur
+}
+```
+
+<!-- Préparation des données. Le code est affiché en fin de document, partie « Données ». -->
+
+```{r}
+#| label: lecture-2025
+#| include: false
+chemin_TE_25 <- paste0(dossier, "PLF25 - Voies et moyens T2 - Depenses fiscales.xls")
 
 # On charge chacune des pages
 TE_25_expli <- read_excel(chemin_TE_25, sheet = 1, skip = 2)
@@ -129,7 +160,11 @@ names(TE_25_modal)[1:18] <- c(cles,
 TE_25_modal <- TE_25_modal %>%
   mutate(annee = 2025) %>%
   relocate(annee)
+```
 
+```{r}
+#| label: fusion-2025
+#| include: false
 # On ne garde que la clé dans chaque feuille, pour ne pas dupliquer
 # categorie, sous_categorie, sous_sous_categorie et libelle_legislatif
 sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
@@ -170,11 +205,14 @@ rm(
   TE_25_progr_princ,
   TE_25_progr_subs
 )
+```
 
-
+```{r}
+#| label: import-2026
+#| include: false
 # 2026
 
-chemin_TE_26 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls"
+chemin_TE_26 <- paste0(dossier, "PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls")
 
 # On charge chacune des pages
 TE_26_expli <- read_excel(chemin_TE_26, sheet = 1, skip = 2)
@@ -289,19 +327,24 @@ rm(
   TE_26_progr_princ,
   TE_26_progr_subs
 )
+```
 
+```{r}
+#| label: import-2027
+#| include: false
 # 2027
 
 # Le nom initial de l'annexe pose un problème à la lecture
 # ancien_chemin <- file.choose()
-# nouveau_chemin <- "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls"
+# nouveau_chemin <- paste0(dossier, "PLF_2027_TE.xls")
 # file.rename(from = ancien_chemin, to = nouveau_chemin)
 
 # Les étapes d'avant n'ont pas fonctionnées
 # J'utilise LibrOffice pour une conversion en xlsx
-system('"/Applications/LibreOffice.app/Contents/MacOS/soffice" --headless --convert-to xlsx "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls" --outdir "/Users/anthony/Desktop/Cour des comptes/données/"')
+system(paste0('"/Applications/LibreOffice.app/Contents/MacOS/soffice" --headless --convert-to xlsx "',
+              dossier, 'PLF_2027_TE.xls" --outdir "', dossier, '"'))
 
-chemin_TE_27 <-"/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xlsx"
+chemin_TE_27 <- paste0(dossier, "PLF_2027_TE.xlsx")
 
 # On charge chacune des pages
 TE_27_expli <- read_excel(chemin_TE_27, sheet = 1, skip = 2)
@@ -416,10 +459,14 @@ rm(
   TE_27_progr_princ,
   TE_27_progr_subs
 )
+```
 
+```{r}
+#| label: import-2024
+#| include: false
 # 2024
 
-chemin_TE_24 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2024 VM Tome 2 - Depenses fiscales.xlsx"
+chemin_TE_24 <- paste0(dossier, "PLF 2024 VM Tome 2 - Depenses fiscales.xlsx")
 
 cles <- c(
   "categorie", "sous_categorie", "sous_sous_categorie",
@@ -517,7 +564,11 @@ rm(
   TE_24_progr_princ,
   TE_24_progr_subs
 )
+```
 
+```{r}
+#| label: panel
+#| include: false
 # Convertit en texte sans passer par la notation scientifique (1e+05)
 # pour éviter les conflits de types entre millésimes au moment de l'empilement
 en_texte <- function(x) {
@@ -583,7 +634,11 @@ TE_declassees <- list(TE_24_modal, TE_25_modal, TE_26_modal, TE_27_modal) %>%
 # ----------------------------------------------------------------------
 TE_complet <- TE_panel %>%
   inner_join(TE_chiffrage, by = c("numero", "millesime"))
+```
 
+```{r}
+#| label: report-nc
+#| include: false
 # On reporte sur les deux bases de données
 # Chiffrage
 TE_chiffrage <- TE_chiffrage %>%
@@ -635,6 +690,314 @@ TE_complet_et_declassees <- bind_rows(
   TE_complet         %>% mutate(declassee = FALSE),
   TE_declassees_long %>% mutate(declassee = TRUE)
 )
+```
+
+```{r}
+#| label: tva-toutes-apu
+#| include: false
+# ======================================================================
+# Construction de TE_tva_apu.csv : coûts des dépenses fiscales de TVA
+# « toutes administrations publiques » (ancienne convention) et
+# « part État » (nouvelle convention), PLF 2025 à 2027.
+#
+# Une ligne par millésime (PLF) x dispositif x année chiffrée :
+#   millesime, numero, type, annee_chiffree, cout_etat, cout_apu, transfert
+#   transfert = cout_apu - cout_etat (montant à ajouter au total
+#   « nouvelle convention » pour retrouver l'ancienne convention)
+#
+# Sources (budget.gouv.fr, annexe Voies et moyens tome II) :
+#   - Tableurs des dépenses fiscales des PLF 2025, 2026, 2027 (feuille 2)
+#   - Annexes « TVA toutes APU » des PLF 2025, 2026, 2027
+#
+# Règles retenues (voir NOTES.md) :
+#   1. Franchise en base (740104, modalité particulière) : conservée dans
+#      cette table pour son coût toutes APU (coût État = 0), mais exclue des
+#      totaux en ancienne convention (paramètre inclure_franchise), à la
+#      différence de la NEB 2026.
+#   2. Les lignes des annexes APU sans dépense fiscale correspondante
+#      dans le tableur du même PLF sont écartées (dispositifs déclassés
+#      au PLF 2027 : 720106, 720107, 720108, 720207 ; 720203 au PLF 2026 ;
+#      lignes « x » 730236 et 740106 au PLF 2025).
+#   3. « nc » remplacé par le dernier montant connu du même millésime,
+#      côté État comme côté APU (même règle que montant_report)
+#      Les autres symboles (ε, -, x) valent 0.
+#   4. Correspondance de numéros : la ligne 740107 du tableur PLF 2026
+#      correspond à la ligne 740106 de l'annexe APU du PLF 2026.
+# ======================================================================
+
+# Les annexes APU sont repérées par motif (millésime + « TVA toutes APU »),
+# pour ne pas dépendre de l'orthographe exacte du nom de fichier
+# (« V&M » ou « VM », « PLF25 » ou « PLF 2025 », etc.)
+trouver_annexe_apu <- function(m) {
+  aa <- substr(as.character(m), 3, 4)
+  motif <- paste0("PLF ?(20)?", aa, ".*TVA toutes APU.*\\.xlsx$")
+  fichiers <- list.files(dossier, pattern = motif, ignore.case = TRUE)
+  if (length(fichiers) != 1) {
+    stop("Annexe « TVA toutes APU » du PLF ", m, " : ", length(fichiers),
+         " fichier(s) trouvé(s) dans ", dossier, " pour le motif ", motif,
+         if (length(fichiers) > 0) paste0(" (", paste(fichiers, collapse = ", "), ")"))
+  }
+  fichiers
+}
+
+sources <- tribble(
+  ~millesime, ~tableur_etat,                                          ~premiere_col_apu,
+  2025L, "PLF25 - Voies et moyens T2 - Depenses fiscales.xls",      4L,  # annexe : colonnes D:F
+  2026L, "PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls", 7L,  # annexe : colonnes G:I (PLF 2026)
+  2027L, "PLF_2027_TE.xlsx",                                        7L   # annexe : colonnes G:I (PLF 2027)
+) %>%
+  mutate(annexe_apu = map_chr(millesime, trouver_annexe_apu))
+
+print(select(sources, millesime, annexe_apu))  # fichiers effectivement lus
+
+# Numéro du tableur État -> numéro de l'annexe APU, par millésime
+correspondance_apu <- tribble(
+  ~millesime, ~numero, ~numero_apu,
+  2026L,      740107,  740106
+)
+
+# ----------------------------------------------------------------------
+# Outils
+# ----------------------------------------------------------------------
+# Règle 3 : « nc » -> dernier montant connu (lecture de gauche à droite,
+# c'est-à-dire par année chiffrée croissante) ; autres symboles -> 0
+reporter_nc_vecteur <- function(brut) {
+  montant <- suppressWarnings(as.numeric(brut))
+  dernier <- NA_real_
+  for (i in seq_along(montant)) {
+    if (!is.na(montant[i])) {
+      dernier <- montant[i]
+    } else if (!is.na(brut[i]) && trimws(brut[i]) == "nc" && !is.na(dernier)) {
+      montant[i] <- dernier
+    } else {
+      montant[i] <- 0
+    }
+  }
+  montant
+}
+
+# Feuille 2 (Chiffrages) d'un tableur des dépenses fiscales :
+# une ligne par dispositif de TVA (numéros 7xxxxx) et année chiffrée
+lire_etat <- function(fichier) {
+  brut <- read_excel(fichier, sheet = 2, skip = 3, col_types = "text",
+                     .name_repair = "unique_quiet")
+  annees <- names(brut)[6:8]
+  brut %>%
+    select(numero = 4, all_of(annees)) %>%
+    mutate(numero = suppressWarnings(as.numeric(numero))) %>%
+    filter(!is.na(numero), numero >= 700000, numero < 800000) %>%
+    pivot_longer(all_of(annees), names_to = "annee_chiffree", values_to = "brut") %>%
+    mutate(annee_chiffree = as.integer(annee_chiffree)) %>%
+    group_by(numero) %>%
+    arrange(annee_chiffree, .by_group = TRUE) %>%
+    mutate(cout_etat = reporter_nc_vecteur(brut)) %>%
+    ungroup() %>%
+    select(-brut)
+}
+
+# Annexe « TVA toutes APU » : colonnes A (DF/MP), B (numéro) et les trois
+# années du millésime à partir de premiere_col ; années lues sur la ligne
+# d'en-tête, juste au-dessus du premier numéro de dispositif
+lire_apu <- function(fichier, premiere_col) {
+  brut <- read_excel(fichier, sheet = 2, col_names = FALSE, col_types = "text",
+                     .name_repair = "unique_quiet")
+  ligne_entete <- which(grepl("^\\d{6}$", brut[[2]]))[1] - 1
+  cols <- premiere_col:(premiere_col + 2)
+  annees <- as.integer(unlist(brut[ligne_entete, cols]))
+  donnees <- brut[-(1:ligne_entete), c(1, 2, cols)]
+  names(donnees) <- c("type", "numero", annees)
+  donnees %>%
+    mutate(numero = as.numeric(numero), ordre = row_number()) %>%
+    filter(!is.na(numero)) %>%
+    pivot_longer(as.character(annees), names_to = "annee_chiffree", values_to = "brut") %>%
+    mutate(annee_chiffree = as.integer(annee_chiffree)) %>%
+    group_by(numero) %>%
+    arrange(annee_chiffree, .by_group = TRUE) %>%
+    mutate(cout_apu = reporter_nc_vecteur(brut)) %>%
+    ungroup() %>%
+    select(-brut)
+}
+
+# ----------------------------------------------------------------------
+# Construction, millésime par millésime
+# ----------------------------------------------------------------------
+construire_millesime <- function(m, tableur_etat, annexe_apu, premiere_col_apu) {
+  corr <- filter(correspondance_apu, millesime == m)
+
+  etat <- lire_etat(paste0(dossier, tableur_etat)) %>%
+    left_join(select(corr, numero, numero_apu), by = "numero") %>%
+    mutate(numero_apu = coalesce(numero_apu, numero))
+
+  apu <- lire_apu(paste0(dossier, annexe_apu), premiere_col_apu)
+
+  # Dépenses fiscales présentes des deux côtés (règle 2)
+  df <- etat %>%
+    inner_join(apu, by = c("numero_apu" = "numero", "annee_chiffree"))
+
+  # Franchise en base (règle 1)
+  franchise <- apu %>%
+    filter(numero == 740104) %>%
+    mutate(numero_apu = numero, type = "MP franchise", cout_etat = 0)
+
+  bind_rows(df, franchise) %>%
+    mutate(millesime = m, transfert = cout_apu - cout_etat) %>%
+    arrange(ordre, annee_chiffree) %>%
+    select(millesime, numero, type, annee_chiffree, cout_etat, cout_apu, transfert)
+}
+
+TE_tva_apu <- pmap_dfr(sources, function(millesime, tableur_etat, annexe_apu, premiere_col_apu)
+  construire_millesime(millesime, tableur_etat, annexe_apu, premiere_col_apu))
+
+write.csv(TE_tva_apu, paste0(dossier, "TE_tva_apu.csv"), row.names = FALSE)
+
+# ----------------------------------------------------------------------
+# Contrôles : transferts totaux (M€) par millésime et année chiffrée
+# PLF 2026, rapproché de la NEB 2026 (annexe 1) : 13 704 (2024),
+# 13 779 (2025) ; 12 696 en 2026 contre 12 650, l'écart de 46 M€ venant
+# du report du « nc » du 730236 côté APU.
+# ----------------------------------------------------------------------
+TE_tva_apu %>%
+  group_by(millesime, annee_chiffree) %>%
+  summarise(transfert = sum(transfert), .groups = "drop") %>%
+  print()
+```
+
+```{r}
+#| label: ancienne-convention
+#| include: false
+# ======================================================================
+# Ancienne convention TVA, dépense par dépense
+#   montant_report   : nouvelle convention (part État)
+#   montant_ancienne : ancienne convention (toutes administrations publiques)
+# Hors TVA, les deux montants sont égaux. Au PLF 2024, aucun détail par
+# dépense n'est disponible : montant_ancienne vaut NA pour la TVA.
+# ======================================================================
+
+# Les numéros sortent de en_texte() avec des espaces et sans le 0 initial
+norm_num <- function(x) str_pad(str_trim(x), 6, pad = "0")
+
+TE_complet <- TE_complet %>%
+  mutate(cle_num = as.numeric(numero)) %>%
+  left_join(select(TE_tva_apu, millesime, cle_num = numero, annee_chiffree, transfert),
+            by = c("millesime", "cle_num", "annee_chiffree")) %>%
+  mutate(
+    est_tva = cle_num >= 700000 & cle_num < 800000,
+    montant_ancienne = case_when(
+      !est_tva                                                 ~ montant_report,
+      millesime == 2024                                        ~ NA_real_,
+      is.na(montant_report) & coalesce(transfert, 0) == 0      ~ NA_real_,
+      TRUE ~ coalesce(montant_report, 0) + coalesce(transfert, 0))
+  ) %>%
+  select(-cle_num, -transfert)
+
+# Contrôle : chaque dépense de TVA des PLF 2025 à 2027 a son coût toutes APU
+stopifnot(nrow(anti_join(
+  TE_complet %>% filter(est_tva, millesime >= 2025) %>%
+    transmute(millesime, numero = as.numeric(numero), annee_chiffree),
+  TE_tva_apu, by = c("millesime", "numero", "annee_chiffree"))) == 0)
+
+# Franchise en base (740104) : ce n'est pas une dépense fiscale mais une
+# modalité particulière d'imposition. Elle ne compte que dans les totaux.
+franchise_tva <- TE_tva_apu %>%
+  filter(numero == 740104) %>%
+  select(millesime, annee_chiffree, franchise = cout_apu)
+
+# PLF 2024 : pas de détail par dépense -> agrégats NEB 2026 (tableau n° 3)
+neb_plf24 <- tibble(
+  millesime      = 2024L,
+  annee_chiffree = 2022:2024,
+  cost_neb       = c(95300, 92300, 90000)
+)
+
+# Totaux par PLF et année chiffrée, en M€
+TE_totaux <- TE_complet %>%
+  group_by(millesime, annee_chiffree, statut) %>%
+  summarise(nouvelle = sum(montant_report,   na.rm = TRUE),
+            ancienne = sum(montant_ancienne, na.rm = TRUE), .groups = "drop") %>%
+  left_join(franchise_tva, by = c("millesime", "annee_chiffree")) %>%
+  left_join(neb_plf24,     by = c("millesime", "annee_chiffree")) %>%
+  mutate(ancienne = case_when(millesime == 2024L ~ cost_neb,
+                              inclure_franchise  ~ ancienne + franchise,
+                              TRUE               ~ ancienne)) %>%
+  select(-cost_neb)
+```
+
+```{r}
+#| label: renumerotation
+#| include: false
+# ======================================================================
+# Renumérotation des dépenses fiscales au PLF 2027
+# La TVA est recodifiée dans le CIBS : la plupart de ses dépenses changent
+# de numéro. Sans correspondance, elles passent pour des créations.
+# Source : PLF 2027, V&M tome II, p. 23-25. « Absorption » = fusion de deux
+# dépenses en une seule ; leurs montants sont alors additionnés.
+# ======================================================================
+
+correspondance <- tribble(
+  ~numero_2026, ~numero_2027, ~sort,
+  "710110", "730704", "Renumérotation TVA",
+  "720201", "710202", "Renumérotation TVA",
+  "720206", "730304", "Renumérotation TVA",
+  "730205", "730601", "Renumérotation TVA",
+  "730206", "730601", "Absorption TVA",
+  "730207", "730602", "Absorption TVA",
+  "710107", "710102", "Absorption TVA",
+  "730208", "730102", "Renumérotation TVA",
+  "730210", "730702", "Renumérotation TVA",
+  "730212", "730308", "Renumérotation TVA",
+  "730213", "730502", "Renumérotation TVA",
+  "730214", "730101", "Renumérotation TVA",
+  "730216", "730701", "Renumérotation TVA",
+  "730218", "730401", "Renumérotation TVA",
+  "730221", "730602", "Renumérotation TVA",
+  "730222", "730703", "Renumérotation TVA",
+  "730223", "730501", "Renumérotation TVA",
+  "730226", "730403", "Renumérotation TVA",
+  "730227", "730705", "Renumérotation TVA",
+  "730232", "730402", "Renumérotation TVA",
+  "730234", "730504", "Renumérotation TVA",
+  "730236", "730503", "Renumérotation TVA",
+  "730301", "730238", "Renumérotation TVA",
+  "730305", "730237", "Renumérotation TVA",
+  "730306", "710201", "Renumérotation TVA",
+  "120147", "170202", "Renumérotation hors TVA",
+  "940103", "940205", "Renumérotation hors TVA"
+)
+
+# TE_harmonise : TE_complet avec la numérotation du PLF 2027 pour tous les
+# millésimes. Une ligne par dépense x millésime x année chiffrée.
+TE_harmonise <- TE_complet %>%
+  mutate(numero = norm_num(numero)) %>%
+  left_join(select(correspondance, numero_2026, numero_2027),
+            by = c("numero" = "numero_2026")) %>%
+  mutate(numero_origine = numero,
+         numero         = coalesce(numero_2027, numero)) %>%
+  # en cas de fusion, les attributs viennent de la dépense la plus coûteuse
+  arrange(numero, millesime, annee_chiffree, desc(montant_report)) %>%
+  group_by(numero, millesime, annee_chiffree, statut) %>%
+  summarise(
+    numeros_origine          = paste(numero_origine, collapse = " + "),
+    libelle_legislatif       = first(libelle_legislatif),
+    fin_incidence_budgetaire = first(fin_incidence_budgetaire),
+    montant_report           = if (all(is.na(montant_report))) NA_real_
+                               else sum(montant_report, na.rm = TRUE),
+    montant_ancienne         = if (all(is.na(montant_ancienne))) NA_real_
+                               else sum(montant_ancienne, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  # libellé du PLF 2027 pour les dépenses renumérotées
+  group_by(numero) %>%
+  mutate(libelle_legislatif = if (first(numero) %in% correspondance$numero_2027)
+           last(libelle_legislatif, order_by = millesime) else libelle_legislatif) %>%
+  ungroup()
+
+# Contrôle : l'harmonisation ne modifie aucun total
+stopifnot(all.equal(
+  TE_complet   %>% group_by(millesime, annee_chiffree) %>%
+    summarise(total = sum(montant_report, na.rm = TRUE), .groups = "drop"),
+  TE_harmonise %>% group_by(millesime, annee_chiffree) %>%
+    summarise(total = sum(montant_report, na.rm = TRUE), .groups = "drop")
+))
 ```
 
 ```{r}
@@ -740,17 +1103,18 @@ TE_chiffrage %>%
     label = scales::number(cost / 1000, accuracy = 0.1,
                            big.mark = " ", decimal.mark = ",")
   ) %>%
-  ggplot(aes(x = annee_chiffree, y = cost_plot, fill = millesime)) +
+  group_by(annee_chiffree) %>%
+  mutate(x = position_colonnes(annee_chiffree, millesime)) %>%
+  ungroup() %>%
+  ggplot(aes(x = x, y = cost_plot, fill = millesime)) +
 
   geom_col(
-    position = position_dodge(width = 0.9),
     alpha = 0.6,
-    width = 0.9
+    width = largeur
   ) +
 
   geom_text(
     aes(label = label, group = millesime),
-    position = position_dodge(width = 0.9),
     vjust = -0.5,
     size = 3.5,
     color = "black"
@@ -780,7 +1144,7 @@ TE_chiffrage %>%
     subtitle = "Nouvelle convention",
     x = "",
     y = "Montant (en Md€)",
-    caption = "Note : axe vertical tronqué à 80 000. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA."
+    caption = "Note : axe vertical tronqué à 75 Md€. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA."
   ) +
 
   theme_minimal() +
@@ -896,7 +1260,13 @@ TE_chiffrage %>%
 
 ## Ancienne convention
 
-Les graphiques précédents reposent sur une nouvelle convention \[expliquer en quoi elle consiste\]. Les graphiques suivant reprennent les précédents en comparant les deux conventions.
+Les graphiques précédents reposent sur une nouvelle convention \[expliquer en quoi elle consiste\].
+
+::: {.callout-note appearance="simple"}
+A compter du PLF 2024, les coûts indiqués dans le tome II des Voies et Moyens pour les 47 dispositifs (46 dépenses fiscales et 1 modalité particulière d'imposition) en TVA ne correspondent plus aux diminutions de recettes de TVA mais à l’impact restant à la charge de l’État après transferts aux collectivités territoriales et aux administrations de sécurité sociale. En effet, les fractions de TVA supplémentaire qui auraient été affectées à ces tiers en l’absence de dépenses fiscales n’ont pas d’impact sur les ressources de l’État.
+:::
+
+Les graphiques suivant reprennent les précédents en comparant les deux conventions.
 
 ```{r}
 #| echo: false
@@ -910,21 +1280,12 @@ Les graphiques précédents reposent sur une nouvelle convention \[expliquer en 
 # Pré-requis : TE_chiffrage (chunk de chargement de index.qmd)
 #              + table TE_tva_apu.csv (annexes « TVA toutes APU »)
 # ======================================================================
-chemin_apu <- "/Users/anthony/Desktop/Cour des comptes/données/TE_tva_apu.csv"
-TE_tva_apu <- read.csv(chemin_apu)
-
 # Transferts aux autres APU (coût APU - coût État) + franchise en base,
 # par millésime et année chiffrée (PLF 2025 à 2027)
 transferts_apu <- TE_tva_apu %>%
+  filter(inclure_franchise | numero != 740104) %>%
   group_by(millesime, annee_chiffree) %>%
   summarise(transfert = sum(transfert, na.rm = TRUE), .groups = "drop")
-
-# PLF 2024 : pas d'annexe APU publiée -> agrégats NEB 2026 (tableau n° 3)
-neb_plf24 <- tibble(
-  millesime      = 2024L,
-  annee_chiffree = 2022:2024,
-  cost_neb       = c(95300, 92300, 90000)
-)
 
 plancher <- 75000  # troncature de l'axe vertical
 
@@ -946,17 +1307,22 @@ couts_conventions <- TE_chiffrage %>%
                            big.mark = " ", decimal.mark = ",")
   )
 
+# Colonnes de même largeur chaque année, centrées sur l'année chiffrée
+couts_conventions <- couts_conventions %>%
+  group_by(convention, annee_chiffree) %>%
+  mutate(x = position_colonnes(annee_chiffree, millesime)) %>%
+  ungroup()
+
 nouvelle_conv <- filter(couts_conventions, convention == "nouvelle")
 ancienne_conv <- filter(couts_conventions, convention == "ancienne")
 
-ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime)) +
+ggplot(nouvelle_conv, aes(x = x, y = cost_plot, group = millesime)) +
 
   # Ancienne convention : contour en pointillés
   geom_col(
     data = ancienne_conv,
     aes(linetype = "Ancienne convention"),
-    position = position_dodge(width = 0.9),
-    width = 0.9,
+    width = largeur,
     fill = NA,
     colour = "grey30",
     linewidth = 0.4
@@ -965,14 +1331,12 @@ ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime))
   # Nouvelle convention : barres pleines (graphique d'origine)
   geom_col(
     aes(fill = millesime),
-    position = position_dodge(width = 0.9),
     alpha = 0.6,
-    width = 0.9
+    width = largeur
   ) +
 
   geom_text(
     aes(label = label),
-    position = position_dodge(width = 0.9),
     vjust = -0.5,
     size = 3.5,
     color = "black"
@@ -981,7 +1345,6 @@ ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime))
   geom_text(
     data = ancienne_conv,
     aes(label = label),
-    position = position_dodge(width = 0.9),
     vjust = -0.5,
     size = 3.2,
     fontface = "italic",
@@ -1021,7 +1384,10 @@ ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime))
     caption = paste(
       "Note : axe vertical tronqué à 75 Md€. Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA.",
       "Ancienne convention : dépenses fiscales de TVA chiffrées avant transferts aux collectivités et à la Sécurité sociale (annexes « TVA toutes APU » des PLF 2025 à 2027).",
-      "Franchise en base de TVA (740104) incluse, comme dans la NEB 2026 de la Cour des comptes. Dispositifs déclassés au PLF 2027 (720106, 720107, 720108, 720207) exclus.",
+      if (inclure_franchise)
+        "Franchise en base de TVA (740104) incluse. Dispositifs déclassés au PLF 2027 (720106, 720107, 720108, 720207) exclus du PLF 2027."
+      else
+        "Franchise en base de TVA (740104) exclue, à la différence de la NEB 2026 (1,6 à 1,9 Md€ selon l'année). Dispositifs déclassés au PLF 2027 (720106, 720107, 720108, 720207) exclus du PLF 2027.",
       "Montants « nc » reportés au dernier montant connu, pour le coût État comme pour le coût toutes APU. PLF 2024 : agrégat de la NEB 2026, faute d’annexe APU publiée.",
       sep = "\n"
     )
@@ -1040,9 +1406,38 @@ ggplot(nouvelle_conv, aes(x = annee_chiffree, y = cost_plot, group = millesime))
   )
 ```
 
+```{r}
+#| include: false
+# Totaux en ancienne convention sans la franchise, pour la comparaison avec la NEB
+anc_hors_franchise <- function(m, a) {
+  x <- TE_totaux %>% filter(millesime == m, annee_chiffree == a)
+  v <- if (inclure_franchise) x$ancienne - x$franchise else x$ancienne
+  number(v / 1000, accuracy = 0.1, decimal.mark = ",")
+}
+```
+
+::: callout-note
+## Franchise en base de TVA : un choix différent de celui de la NEB 2026
+
+**Choix retenu.** La franchise en base de TVA (740104) est exclue de tous les totaux en ancienne convention. L'annexe « TVA toutes APU » la classe en modalité particulière d'imposition (MP) et non en dépense fiscale (DF). Son coût est de 1,6 à 1,9 Md€ par an, toutes administrations publiques. La NEB 2026 indique que la direction de la législation fiscale l'écarte également.
+
+**Différence avec la NEB 2026.** La Cour semble l'inclure dans une partie de ses totaux seulement : 2025 au PLF 2025, et toutes les années du PLF 2026. Ses totaux 2023 et 2024 au PLF 2025 ne se retrouvent que sans la franchise. La NEB ne le précise pas : il s'agit d'une déduction à partir des annexes.
+
+| PLF      | Année chiffrée | NEB 2026 (Md€) |          Ici, sans franchise (Md€) |
+|:---------|:---------------|---------------:|-----------------------------------:|
+| PLF 2025 | 2023           |           95,2 | `r anc_hors_franchise(2025, 2023)` |
+| PLF 2025 | 2024           |           95,7 | `r anc_hors_franchise(2025, 2024)` |
+| PLF 2025 | 2025           |           99,4 | `r anc_hors_franchise(2025, 2025)` |
+| PLF 2026 | 2024           |          103,1 | `r anc_hors_franchise(2026, 2024)` |
+| PLF 2026 | 2025           |          105,6 | `r anc_hors_franchise(2026, 2025)` |
+| PLF 2026 | 2026           |          100,9 | `r anc_hors_franchise(2026, 2026)` |
+
+**Conséquence.** Les PLF 2025 à 2027 sont tous comptés sans la franchise. Seule réserve, le total du PLF 2024 (90,0 Md€ pour 2024) est repris de la NEB, faute d'annexe détaillée : on ne peut pas vérifier qu'il exclut la franchise.
+:::
+
 ## Décomposition des écarts de prévision pour 2026 (PLF 2026 vs. PLF 2027)
 
-Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027. Attention, ce graphique est une tentative. Le changement de méthode est estimé car non communiqué dans le PLF 2027. Il s'ensuit que l'écart de prévision, fonction de ce dernier, pourra varier.
+Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027. Attention, la décomposition est reconstituée dépense par dépense. Le PLF 2027 (p. 14) ne donne que des montants globaux par motif, sans le détail complet par dépense : la frontière entre changement de méthode et révision de prévision reste donc une estimation. Les totaux obtenus sont rapprochés de ceux du PLF sous le graphique.
 
 ```{r}
 #| echo: false
@@ -1064,18 +1459,9 @@ Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment 
 #     et leur chiffrage 2026 (déjà intégrées au montant 2026 du PLF 2026).
 # ======================================================================
 
-library(dplyr)
-library(tidyr)
-library(stringr)
-library(ggplot2)
-library(scales)
-
 annee      <- 2026L
 plf_avant  <- 2026L
 plf_apres  <- 2027L
-
-# Les numéros sortent de en_texte() avec des espaces et sans le 0 initial
-norm_num <- function(x) str_pad(str_trim(x), 6, pad = "0")
 
 # ----------------------------------------------------------------------
 # 1. Montants 2026 dans chaque PLF (report des « nc » comme dans index.qmd)
@@ -1095,40 +1481,9 @@ infos <- TE_panel %>%
          changement_methode_chiffrage, motif_creation_ou_suppression)
 
 # ----------------------------------------------------------------------
-# 2. Table de correspondance PLF 2026 -> PLF 2027
-#    (PLF 2027, V&M tome II, p. 23-25). « absorption » = fusion de deux
-#    dépenses dans une seule ; les montants sont alors additionnés.
+# 2. Table de correspondance PLF 2026 -> PLF 2027 : objet « correspondance »,
+#    défini dans la partie « Ancienne convention »
 # ----------------------------------------------------------------------
-correspondance <- tribble(
-  ~numero_2026, ~numero_2027, ~sort,
-  "710110", "730704", "Renumérotation TVA",
-  "720201", "710202", "Renumérotation TVA",
-  "720206", "730304", "Renumérotation TVA",
-  "730205", "730601", "Renumérotation TVA",
-  "730206", "730601", "Absorption TVA",
-  "730207", "730602", "Absorption TVA",
-  "710107", "710102", "Absorption TVA",
-  "730208", "730102", "Renumérotation TVA",
-  "730210", "730702", "Renumérotation TVA",
-  "730212", "730308", "Renumérotation TVA",
-  "730213", "730502", "Renumérotation TVA",
-  "730214", "730101", "Renumérotation TVA",
-  "730216", "730701", "Renumérotation TVA",
-  "730218", "730401", "Renumérotation TVA",
-  "730221", "730602", "Renumérotation TVA",
-  "730222", "730703", "Renumérotation TVA",
-  "730223", "730501", "Renumérotation TVA",
-  "730226", "730403", "Renumérotation TVA",
-  "730227", "730705", "Renumérotation TVA",
-  "730232", "730402", "Renumérotation TVA",
-  "730234", "730504", "Renumérotation TVA",
-  "730236", "730503", "Renumérotation TVA",
-  "730301", "730238", "Renumérotation TVA",
-  "730305", "730237", "Renumérotation TVA",
-  "730306", "710201", "Renumérotation TVA",
-  "120147", "170202", "Renumérotation hors TVA",
-  "940103", "940205", "Renumérotation hors TVA"
-)
 
 # ----------------------------------------------------------------------
 # 3. Mesures proposées au PLF 2026 (PLF 2026, V&M tome II, p. 34-35)
@@ -1357,6 +1712,64 @@ cascade_2026
 #   summarise(n_depenses = n(), total_Md = sum(montant) / 1000)
 ```
 
+```{r}
+#| include: false
+# Rapprochement de la cascade avec les montants annoncés au PLF 2027 (p. 14)
+md <- function(x, plus = TRUE) paste0(
+  number(x / 1000, accuracy = 0.01, decimal.mark = ",",
+         style_negative = "minus", style_positive = if (plus) "plus" else "none"), "\u00a0Md€")
+
+val <- function(motif) etapes$valeur[str_detect(etapes$etape, motif)]
+
+# Dépenses déclassées au PLF 2027 (coût au PLF 2026) et dépense classée (pourboires)
+decl_2026  <- -sum(controle$perimetre[controle$motif_perimetre %in%
+                                        "Déclassement (feuille 8 du PLF 2027)"])
+class_2026 <- val("périmètre") + decl_2026
+
+ecart_2026      <- total_apres - total_avant
+ecart_2026_hors <- ecart_2026 + decl_2026
+
+rap_mesures  <- val("Mesures")
+rap_methode  <- val("méthode") + class_2026
+rap_revision <- val("Révision") + val("Recodification")
+
+# Même calcul pour 2025, à titre de vérification
+cout_2025 <- TE_chiffrage %>%
+  filter(annee_chiffree == 2025, millesime %in% c(plf_avant, plf_apres)) %>%
+  mutate(numero = norm_num(numero)) %>%
+  group_by(millesime) %>%
+  summarise(total = sum(montant_report, na.rm = TRUE),
+            decl  = sum(montant_report[numero %in% declassees], na.rm = TRUE))
+ecart_2025      <- diff(cout_2025$total)
+ecart_2025_hors <- ecart_2025 + cout_2025$decl[cout_2025$millesime == plf_avant]
+
+# Contrôle : les composantes regroupées redonnent l'écart hors déclassements
+stopifnot(abs(rap_mesures + rap_methode + rap_revision - ecart_2026_hors) < 1e-6)
+```
+
+**Note : rapprochement avec le PLF 2027.** En regroupant les barres comme le fait le PLF, on retrouve ses montants, aux arrondis près.
+
+| Motif de l'écart | Barres de la cascade regroupées | Cascade | PLF 2027 (p. 14) |
+|:---|:---|---:|---:|
+| Mesures nouvelles | Mesures nouvelles (LFI 2026) | `r md(rap_mesures)` | +2,4 Md€ |
+| Changements de méthode | Changement de méthode, et classement des pourboires (120148) | `r md(rap_methode)` | +0,5 Md€ |
+| Révisions de prévisions | Révision de prévision, et recodification TVA | `r md(rap_revision)` | +1,7 Md€ |
+| **Total hors déclassements** |  | **`r md(ecart_2026_hors)`** | **+4,6 Md€** |
+| Déclassements (TVA) | Reste de la barre « Changement de périmètre » | `r md(-decl_2026)` | non compté |
+| **Écart entre totaux publiés** |  | **`r md(ecart_2026)`** |  |
+
+::: callout-important
+## Pourquoi +4,2 Md€ ici et +4,6 Md€ dans le PLF 2027 ?
+
+Le PLF 2027 annonce pour 2026 un écart de **+4,6 Md€** « par rapport aux prévisions ». La différence entre les totaux publiés dans les deux PLF n'est pourtant que de **`r md(ecart_2026)`** (`r md(total_avant, FALSE)` au PLF 2026, `r md(total_apres, FALSE)` au PLF 2027).
+
+L'écart vient de quatre dépenses fiscales de TVA déclassées au PLF 2027 (720106, 720107, 720108 et 720207). Elles comptaient pour `r md(decl_2026, FALSE)` dans la prévision du PLF 2026 et ne figurent plus dans le total du PLF 2027. Si on les retire aussi de la prévision initiale, l'écart devient **`r md(ecart_2026_hors)`**, soit le montant annoncé.
+
+Le PLF n'explicite pas ce retraitement : il s'agit d'une déduction. Elle se vérifie aussi pour 2025, où l'écart passe de `r md(ecart_2025)` à `r md(ecart_2025_hors)`, pour +0,2 Md€ annoncés.
+
+À retenir : **+4,2 Md€** entre totaux publiés, **+4,6 Md€** une fois les dépenses déclassées retirées des deux PLF.
+:::
+
 ## Focus sur les 15 premières dépenses fiscales
 
 Une façon de visualiser les ordres de grandeurs des différentes dépenses fiscales est présentée sur le graphique suivant, où les 15 premières dépenses fiscales sont labelisées. On voit assez rapidement qu'elles occupent une place importante dans le total. Il s'agira de les analyser plus précisément dans une première section.
@@ -1501,7 +1914,7 @@ millesime_prev <- 2027
 n_top          <- 15
 
 # --- 1. Base classée, sans NA, avec rang N-1 ---
-base_graph <- TE_complet %>%
+base_graph <- TE_harmonise %>%
   filter(
     !is.na(montant_report),
     (statut == "realisation" & annee_chiffree %in% annees_real) |
@@ -1640,7 +2053,7 @@ ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
     title    = "Évolution des montants par dépense fiscale",
     subtitle = "Un point représente un montant",
     x = "",
-    y = "Montants (en Md€)",
+    y = "Montants (en M€, échelle logarithmique)",
     caption = paste0(
       "Évolution du rang des 15 premières dépenses fiscales depuis 2023, prévisions 2026 et 2027 incluses :<br>",
       "<span style='color:#2E9E4F;'><b>en progression</b></span>, ",
@@ -1693,7 +2106,7 @@ dico_libelles <- c(
   "Réductions d'impôt sur le revenu en faveur de l'investissement locatif intermédiaire (dispositifs Duflot et Pinel)" = "RI Pinel / Duflot",
   "Exonération partielle, sous certaines conditions, de droits de mutation à titre gratuit lors de la transmission d'entreprises exploitées sous la forme individuelle ou détenues sous forme sociale" = "Dutreil",
   "Tarif réduit (remboursement ou application dès la facturation) pour les gazoles, les fiouls lourds et les gaz de pétrole liquéfiés utilisés pour les travaux agricoles et forestiers" = "Gazole agricole",
-  "Taux de 10% applicable aux services de restauration y compris ceux fournis dans les cantines d'entreprises et d'administrations" = "TVA 10 % cantines",
+  "Taux de 10% applicable aux services de restauration y compris ceux fournis dans les cantines d'entreprises et d'administrations" = "TVA 10 % restauration/cantines",
   "Taux de 10 % pour les travaux légers (autre que de rénovation énergétique) sur un logement qui n'est pas neuf" = "TVA 10 % trav. légers",
   "Réduction du champ de l'accise sur les produits énergétiques à usage carburants, dans les collectivités régies par l'article 73 de la Constitution, aux seuls essences et gazoles et faculté pour ces collectivités de minorer les tarifs" = "Accise carburants DOM",
   "Exonération pour les véhicules dont la source d’énergie est exclusivement l'électricité, l'hydrogène ou une combinaison des deux" = "Exo. véhicules zéro émission"
@@ -1704,7 +2117,7 @@ annees_real    <- c(2023, 2024, 2025)   # <- adapter
 annees_prev    <- c(2026, 2027)
 millesime_prev <- 2027
 
-base <- TE_complet %>%
+base <- TE_harmonise %>%
   filter(
     (statut == "realisation" & annee_chiffree %in% c(2023, annees_real)) |
     (statut == "prevision" & millesime == millesime_prev &
@@ -1716,7 +2129,7 @@ base <- TE_complet %>%
   ungroup()
 
 # --- 1. Base complète classée (2023 incluse) ---
-base <- TE_complet %>%
+base <- TE_harmonise %>%
   filter(
     (statut == "realisation" & annee_chiffree %in% c(2023, annees_real)) |
     (statut == "prevision" & millesime == millesime_prev &
@@ -1827,7 +2240,7 @@ delta_te %>%
   kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE) %>%
   scroll_box(width = "100%", height = "300px") %>%
   footnote(
-    "Les estimations 2026 et 2027 proviennent du PLF 2027. Les réalisations 2023, 2024 et 2025 sont respectivement prises dans les PLF N+2. Dans les colonnes Δ, N signifie la création de la dépense fiscale sur l'année."
+    "Les estimations 2026 et 2027 proviennent du PLF 2027. Les réalisations 2023, 2024 et 2025 sont respectivement prises dans les PLF N+2. Dans les colonnes Δ, N signifie la création de la dépense fiscale sur l'année. Les dépenses renumérotées au PLF 2027 sont suivies sous leur nouveau numéro ; la restauration commerciale et les cantines, fusionnées au PLF 2027, sont additionnées pour les années antérieures."
   )
 ```
 
@@ -1836,7 +2249,7 @@ Le tableau ci-dessus nous donne les 15 premières dépenses fiscales pour chaque
 ```{r}
 #| echo: false
 # 1. The 15 items, ordered by their amount in PLF 2027
-top15_2027 <- TE_complet %>%
+top15_2027 <- TE_harmonise %>%
   filter(statut == "prevision", millesime == 2027, annee_chiffree == 2027,
          !is.na(montant_report)) %>%
   group_by(numero) %>%
@@ -1856,7 +2269,7 @@ top15_2027 <- TE_complet %>%
   )
 
 # 2. Data for all 15 items: every PLF, every year 2024-2027
-data_items <- TE_complet %>%
+data_items <- TE_harmonise %>%
   filter(annee_chiffree %in% 2024:2027, numero %in% top15_2027$numero) %>%
   group_by(numero, millesime, annee_chiffree) %>%
   summarise(cost = sum(montant_report, na.rm = TRUE), .groups = "drop") %>%
@@ -1864,7 +2277,10 @@ data_items <- TE_complet %>%
     annee_chiffree = as.numeric(as.character(annee_chiffree)),
     millesime = factor(millesime),
     label = number(cost / 1000, accuracy = 0.01, big.mark = " ", decimal.mark = ",")
-  )
+  ) %>%
+  group_by(numero, annee_chiffree) %>%
+  mutate(x = position_colonnes(annee_chiffree, millesime)) %>%
+  ungroup()
 
 pal_plf <- c("2024" = "#D6E8F2", "2025" = "#A6CEE3",
              "2026" = "#4F9BCB", "2027" = "#17689C")
@@ -1881,11 +2297,10 @@ plot_item <- function(num, truncate = TRUE) {
   base <- if (truncate) floor(0.85 * min(d$cost) / step) * step else 0
   top  <- max(d$cost) * 1.12
 
-  ggplot(d, aes(x = annee_chiffree, y = cost, fill = millesime)) +
-    geom_col(position = position_dodge(width = 0.9), alpha = 0.6, width = 0.9) +
+  ggplot(d, aes(x = x, y = cost, fill = millesime)) +
+    geom_col(alpha = 0.6, width = largeur) +
     geom_text(
       aes(label = label, group = millesime),
-      position = position_dodge(width = 0.9),
       vjust = -0.5, size = 3.5, color = "black"
     ) +
     scale_fill_manual(name = "PLF", values = pal_plf) +
@@ -1964,11 +2379,12 @@ tableau
 
 </details>
 
-## Les programmes des dépenses fiscales 
+## Les programmes des dépenses fiscales
 
 Commençons par un diagramme pour avoir une idée des programmes et de leurs parts dans les dépenses fiscales :
 
 ```{r}
+#| fig-keep: last
 #| echo: false
 #| warning: false
 #| error: false
@@ -2806,24 +3222,10 @@ Attention, le graphique ci-dessus est à interpréter avec prudence. La définit
 ## Données
 
 ```{r}
+#| ref.label: parametres
 #| eval: false
-#| warning: false
-#| message: false
-# Librairies utilisées
-library(readxl)
-library(dplyr)
-library(tidyr)
-library(ggplot2)
-library(kableExtra)
-library(knitr)
-library(ggfittext)
-library(treemap)
-library(ragg)
-library(stringr)
-library(ggrepel)
-library(scales)
-library(ggtext)
-library(purrr)
+#| echo: true
+#| include: true
 ```
 
 A ces annexes, sont annexés des documents Excel qui détaillent les dépenses fiscales, pour chaque année, par impôt et par mission. Les feuilles Excel doivent être harmonisées d'abord individuellement, puis elles sont fusionées dans une seule base plus pratique à manipuler.
@@ -2835,486 +3237,44 @@ A ces annexes, sont annexés des documents Excel qui détaillent les dépenses f
 On charge les feuilles du fichier Excel une par une, en prêtant attention aux noms des variables qui pourraient être écrasés.
 
 ```{r}
+#| ref.label: lecture-2025
 #| eval: false
-chemin_TE_25 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF25 - Voies et moyens T2 - Depenses fiscales.xls"
-
-# On charge chacune des pages
-TE_25_expli <- read_excel(chemin_TE_25, sheet = 1, skip = 2)
-TE_25_chiff <- read_excel(chemin_TE_25, sheet = 2, skip = 3)
-TE_25_echea <- read_excel(chemin_TE_25, sheet = 3, skip = 3)
-TE_25_benef <- read_excel(chemin_TE_25, sheet = 4, skip = 1)
-TE_25_metho <- read_excel(chemin_TE_25, sheet = 5, skip = 1)
-TE_25_refju <- read_excel(chemin_TE_25, sheet = 6, skip = 1)
-TE_25_progr <- read_excel(chemin_TE_25, sheet = 7, skip = 3)
-# La feuille 8 est à part, elle répertorie dépenses fiscales déclassées (i.e celles que l'administration ne classe plus comme dépenses fiscales)
-TE_25_modal <- read_excel(chemin_TE_25, sheet = 8, skip = 2)
-
-# Noms communs aux sept feuilles (clés de jointure)
-cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
-          "numero", "libelle_legislatif")
-
-# --- Feuille 1 : Explication détaillée -------------------------------
-names(TE_25_expli)[1:6] <- c(cles, "information_complementaire")
-
-# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
-names(TE_25_chiff)[1:8] <- c(cles,
-                             "realisation_2023",
-                             "prevision_2024",
-                             "prevision_2025")
-
-# --- Feuille 3 : Échéances -------------------------------------------
-names(TE_25_echea)[1:12] <- c(cles,
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression")
-
-# --- Feuille 4 : Bénéficiaires ---------------------------------------
-names(TE_25_benef)[1:7] <- c(cles,
-                             "beneficiaire_nature",
-                             "beneficiaire_nombre")
-
-# --- Feuille 5 : Méthodologie ----------------------------------------
-# F, G et H sont sur deux lignes : "Fiabilité du réalisé",
-# "Méthode de chiffrage", "Changement de méthode de chiffrage"
-names(TE_25_metho)[1:8] <- c(cles,
-                             "fiabilite_realise",
-                             "methode_chiffrage",
-                             "changement_methode_chiffrage")
-
-# --- Feuille 6 : Programme de rattachement ---------------------------
-# 2 lignes de notes puis 2 lignes d'en-tête : skip = 3 garde la seconde,
-# et le bandeau "Programme budgétaire de rattachement" est écrasé
-names(TE_25_progr)[1:8] <- c(cles,
-                            "programme_code",
-                            "programme_libelle",
-                            "programme_reference")
-
-# --- Feuille 7 : Références juridiques -------------------------------
-names(TE_25_refju)[1:8] <- c(cles, "norme_fiscale_reference",
-                             "reference_juridique_code",
-                             "reference_juridique_reference")
-
-# --- Feuille 8 : Modalités de calcul de l'impôt ----------------------
-# 1 ligne de note, puis en-têtes sur 2 lignes (lignes 2 et 3) :
-# skip = 2 garde la ligne 3, donc les colonnes G à P perdent leur nom,
-# et "Référence juridique" est écrasé en "Code" / "Référence"
-names(TE_25_modal)[1:18] <- c(cles,
-                              "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression",
-                              "reference_juridique_code",
-                              "reference_juridique_reference")
+#| echo: true
+#| include: true
 ```
 
 Les feuilles peuvent ainsi être fusionnées dans une seule base de données, à laquelle on ajoute l'année du PLF traité, ici 2025, puis on les supprime près nettoyage.
 
 ```{r}
+#| ref.label: fusion-2025
 #| eval: false
-# On ne garde que la clé dans chaque feuille, pour ne pas dupliquer
-# categorie, sous_categorie, sous_sous_categorie et libelle_legislatif
-sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
-
-# Feuille 7 : une ligne par dépense (rattachement principal uniquement)
-TE_25_progr_princ <- TE_25_progr %>%
-  filter(programme_reference == "A titre principal")
-
-# Nombre de rattachements subsidiaires, conservé en une colonne
-TE_25_progr_subs <- TE_25_progr %>%
-  filter(programme_reference == "A titre subsidiaire") %>%
-  count(numero, name = "n_programmes_subsidiaires")
-
-TE_25 <- TE_25_expli %>%
-  left_join(sans_doublons_cles(TE_25_chiff), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_25_echea), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_25_benef), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_25_metho), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_25_refju), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_25_progr_princ), by = "numero") %>%
-  left_join(TE_25_progr_subs, by = "numero") %>%
-  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L))
-
-# On marque l'année
-TE_25 <- TE_25 %>%
-  mutate(annee = 2025) %>%
-  relocate(annee)
-
-# On se débarasse des feuilles séparées
-rm(
-  TE_25_expli,
-  TE_25_chiff,
-  TE_25_echea,
-  TE_25_metho,
-  TE_25_progr,
-  TE_25_benef,
-  TE_25_refju,
-  TE_25_progr_princ,
-  TE_25_progr_subs
-)
+#| echo: true
+#| include: true
 ```
 
 #### Pour 2024, 2026 et pour 2027.
 
-La strucure est la même pour les trois annexes Excel. Le code pour les fichiers 2026 et 2027 sont donc un simple copié-collé de celui ci-dessus, en faisant varier l'année des PLF traités, ce que font les quatre blocs suivants. En cours de route, le plf 2024 doit être ajouté, d'où le saut en 2025.
+La strucure est la même pour les trois annexes Excel. Le code pour les fichiers 2026 et 2027 sont donc un simple copié-collé de celui ci-dessus, en faisant varier l'année des PLF traités, ce que font les trois blocs suivants.
 
 ```{r}
+#| ref.label: import-2026
 #| eval: false
-# 2026
+#| echo: true
+#| include: true
+```
 
-chemin_TE_26 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2026_V&M tome II - Annexe 3 - Depenses fiscales.xls"
+```{r}
+#| ref.label: import-2027
+#| eval: false
+#| echo: true
+#| include: true
+```
 
-# On charge chacune des pages
-TE_26_expli <- read_excel(chemin_TE_26, sheet = 1, skip = 2)
-TE_26_chiff <- read_excel(chemin_TE_26, sheet = 2, skip = 3)
-TE_26_echea <- read_excel(chemin_TE_26, sheet = 3, skip = 3)
-TE_26_benef <- read_excel(chemin_TE_26, sheet = 4, skip = 1)
-TE_26_metho <- read_excel(chemin_TE_26, sheet = 5, skip = 1)
-TE_26_refju <- read_excel(chemin_TE_26, sheet = 6, skip = 1)
-TE_26_progr <- read_excel(chemin_TE_26, sheet = 7, skip = 3)
-TE_26_modal <- read_excel(chemin_TE_26, sheet = 8, skip = 2)
-
-# Noms communs aux sept feuilles (clés de jointure)
-cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
-          "numero", "libelle_legislatif")
-
-# --- Feuille 1 : Explication détaillée -------------------------------
-names(TE_26_expli)[1:6] <- c(cles, "information_complementaire")
-
-# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
-names(TE_26_chiff)[1:8] <- c(cles,
-                             "realisation_2024",
-                             "prevision_2025",
-                             "prevision_2026")
-
-# --- Feuille 3 : Échéances -------------------------------------------
-names(TE_26_echea)[1:12] <- c(cles,
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression")
-
-# --- Feuille 4 : Bénéficiaires ---------------------------------------
-names(TE_26_benef)[1:7] <- c(cles,
-                             "beneficiaire_nature",
-                             "beneficiaire_nombre")
-
-# --- Feuille 5 : Méthodologie ----------------------------------------
-names(TE_26_metho)[1:8] <- c(cles,
-                             "fiabilite_realise",
-                             "methode_chiffrage",
-                             "changement_methode_chiffrage")
-
-# --- Feuille 6 : Références juridiques -------------------------------
-names(TE_26_refju)[1:8] <- c(cles,
-                             "norme_fiscale_reference",
-                             "reference_juridique_code",
-                             "reference_juridique_reference")
-
-# --- Feuille 7 : Programme de rattachement ---------------------------
-names(TE_26_progr)[1:8] <- c(cles,
-                             "programme_code",
-                             "programme_libelle",
-                             "programme_reference")
-
-# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
-names(TE_26_modal)[1:18] <- c(cles,
-                              "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression",
-                              "reference_juridique_code",
-                              "reference_juridique_reference")
-
-# On ne garde que la clé "numero" dans chaque feuille jointe
-sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
-
-# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
-TE_26_progr_princ <- TE_26_progr %>%
-  filter(programme_reference == "A titre principal")
-
-# Nombre de rattachements subsidiaires
-TE_26_progr_subs <- TE_26_progr %>%
-  filter(programme_reference == "A titre subsidiaire") %>%
-  count(numero, name = "n_programmes_subsidiaires")
-
-TE_26 <- TE_26_expli %>%
-  left_join(sans_doublons_cles(TE_26_chiff), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_26_echea), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_26_benef), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_26_metho), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_26_refju), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_26_progr_princ), by = "numero") %>%
-  left_join(TE_26_progr_subs, by = "numero") %>%
-  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
-         annee = 2026) %>%
-  relocate(annee)
-
-# Feuille 8 : table à part (dépenses déclassées), avec l'année
-TE_26_modal <- TE_26_modal %>%
-  mutate(annee = 2026) %>%
-  relocate(annee)
-
-# On se débarasse des feuilles séparées
-rm(
-  TE_26_expli,
-  TE_26_chiff,
-  TE_26_echea,
-  TE_26_metho,
-  TE_26_progr,
-  TE_26_benef,
-  TE_26_refju,
-  TE_26_progr_princ,
-  TE_26_progr_subs
-)
-
-# 2027
-
-# Le nom initial de l'annexe pose un problème à la lecture
-# ancien_chemin <- file.choose()
-# nouveau_chemin <- "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls"
-# file.rename(from = ancien_chemin, to = nouveau_chemin)
-
-# Les étapes d'avant n'ont pas fonctionnées
-# J'utilise LibrOffice pour une conversion en xlsx
-system('"/Applications/LibreOffice.app/Contents/MacOS/soffice" --headless --convert-to xlsx "/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xls" --outdir "/Users/anthony/Desktop/Cour des comptes/données/"')
-
-chemin_TE_27 <-"/Users/anthony/Desktop/Cour des comptes/données/PLF_2027_TE.xlsx"
-
-# On charge chacune des pages
-TE_27_expli <- read_excel(chemin_TE_27, sheet = 1, skip = 2)
-TE_27_chiff <- read_excel(chemin_TE_27, sheet = 2, skip = 3)
-TE_27_echea <- read_excel(chemin_TE_27, sheet = 3, skip = 3)
-TE_27_benef <- read_excel(chemin_TE_27, sheet = 4, skip = 1)
-TE_27_metho <- read_excel(chemin_TE_27, sheet = 5, skip = 1)
-TE_27_refju <- read_excel(chemin_TE_27, sheet = 6, skip = 1)
-TE_27_progr <- read_excel(chemin_TE_27, sheet = 7, skip = 3)
-TE_27_modal <- read_excel(chemin_TE_27, sheet = 8, skip = 2)
-
-# Noms communs aux sept feuilles (clés de jointure)
-cles <- c("categorie", "sous_categorie", "sous_sous_categorie",
-          "numero", "libelle_legislatif")
-
-# --- Feuille 1 : Explication détaillée -------------------------------
-names(TE_27_expli)[1:6] <- c(cles, "information_complementaire")
-
-# --- Feuille 2 : Chiffrages (en millions d'euros) --------------------
-names(TE_27_chiff)[1:8] <- c(cles,
-                             "realisation_2025",
-                             "prevision_2026",
-                             "prevision_2027")
-
-# --- Feuille 3 : Échéances -------------------------------------------
-names(TE_27_echea)[1:12] <- c(cles,
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression")
-
-# --- Feuille 4 : Bénéficiaires ---------------------------------------
-names(TE_27_benef)[1:7] <- c(cles,
-                             "beneficiaire_nature",
-                             "beneficiaire_nombre")
-
-# --- Feuille 5 : Méthodologie ----------------------------------------
-names(TE_27_metho)[1:8] <- c(cles,
-                             "fiabilite_realise",
-                             "methode_chiffrage",
-                             "changement_methode_chiffrage")
-
-# --- Feuille 6 : Références juridiques -------------------------------
-names(TE_27_refju)[1:8] <- c(cles,
-                             "norme_fiscale_reference",
-                             "reference_juridique_code",
-                             "reference_juridique_reference")
-
-# --- Feuille 7 : Programme de rattachement ---------------------------
-names(TE_27_progr)[1:8] <- c(cles,
-                             "programme_code",
-                             "programme_libelle",
-                             "programme_reference")
-
-# --- Feuille 8 : Modalités de calcul de l'impôt (dépenses déclassées) -
-names(TE_27_modal)[1:18] <- c(cles,
-                              "declassement",
-                              "realisation",
-                              "prevision_realisation",
-                              "prevision",
-                              "creation",
-                              "derniere_modification",
-                              "fin_fait_generateur",
-                              "fin_incidence_budgetaire",
-                              "suppression",
-                              "creation_ou_suppression_posterieure_vm",
-                              "motif_creation_ou_suppression",
-                              "reference_juridique_code",
-                              "reference_juridique_reference")
-
-# On ne garde que la clé "numero" dans chaque feuille jointe
-sans_doublons_cles <- function(df) select(df, -all_of(setdiff(cles, "numero")))
-
-# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
-TE_27_progr_princ <- TE_27_progr %>%
-  filter(programme_reference == "A titre principal")
-
-# Nombre de rattachements subsidiaires
-TE_27_progr_subs <- TE_27_progr %>%
-  filter(programme_reference == "A titre subsidiaire") %>%
-  count(numero, name = "n_programmes_subsidiaires")
-
-TE_27 <- TE_27_expli %>%
-  left_join(sans_doublons_cles(TE_27_chiff), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_27_echea), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_27_benef), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_27_metho), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_27_refju), by = "numero") %>%
-  left_join(sans_doublons_cles(TE_27_progr_princ), by = "numero") %>%
-  left_join(TE_27_progr_subs, by = "numero") %>%
-  mutate(n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
-         annee = 2027) %>%
-  relocate(annee)
-
-# Feuille 8 : table à part (dépenses déclassées), avec l'année
-TE_27_modal <- TE_27_modal %>%
-  mutate(annee = 2027) %>%
-  relocate(annee)
-
-# On se débarasse des feuilles séparées
-rm(
-  TE_27_expli,
-  TE_27_chiff,
-  TE_27_echea,
-  TE_27_metho,
-  TE_27_progr,
-  TE_27_benef,
-  TE_27_refju,
-  TE_27_progr_princ,
-  TE_27_progr_subs
-)
-
-# 2024
-
-chemin_TE_24 <- "/Users/anthony/Desktop/Cour des comptes/données/PLF 2024 VM Tome 2 - Depenses fiscales.xlsx"
-
-cles <- c(
-  "categorie", "sous_categorie", "sous_sous_categorie",
-  "numero", "libelle_legislatif"
-)
-
-rename_prefix <- function(df, new_names) {
-  n <- min(length(new_names), ncol(df))
-  names(df)[seq_len(n)] <- new_names[seq_len(n)]
-  df
-}
-
-drop_extra_keys <- function(df) {
-  select(df, -any_of(setdiff(cles, "numero")))
-}
-
-# On charge chacune des pages
-TE_24_expli <- read_excel(chemin_TE_24, sheet = 1, skip = 2) %>%
-  rename_prefix(c(cles, "information_complementaire"))
-
-TE_24_chiff <- read_excel(chemin_TE_24, sheet = 2, skip = 3) %>%
-  rename_prefix(c(cles, "realisation_2022", "prevision_2023", "prevision_2024"))
-
-TE_24_echea <- read_excel(chemin_TE_24, sheet = 3, skip = 3) %>%
-  rename_prefix(c(
-    cles, "creation", "derniere_modification", "fin_fait_generateur",
-    "fin_incidence_budgetaire", "suppression",
-    "creation_ou_suppression_posterieure_vm", "motif_creation_ou_suppression"
-  ))
-
-TE_24_benef <- read_excel(chemin_TE_24, sheet = 4, skip = 1) %>%
-  rename_prefix(c(cles, "beneficiaire_nature", "beneficiaire_nombre"))
-
-TE_24_metho <- read_excel(chemin_TE_24, sheet = 5, skip = 1) %>%
-  rename_prefix(c(
-    cles, "fiabilite_realise", "methode_chiffrage",
-    "changement_methode_chiffrage"
-  ))
-
-TE_24_refju <- read_excel(chemin_TE_24, sheet = 6, skip = 1) %>%
-  rename_prefix(c(
-    cles, "norme_fiscale_reference",
-    "reference_juridique_code", "reference_juridique_reference"
-  ))
-
-TE_24_progr <- read_excel(chemin_TE_24, sheet = 7, skip = 3) %>%
-  rename_prefix(c(
-    cles, "programme_code", "programme_libelle", "programme_reference"
-  ))
-
-TE_24_modal <- read_excel(chemin_TE_24, sheet = 8, skip = 2) %>%
-  rename_prefix(c(
-    cles, "declassement", "realisation", "prevision_realisation",
-    "prevision", "creation", "derniere_modification",
-    "fin_fait_generateur", "fin_incidence_budgetaire", "suppression",
-    "creation_ou_suppression_posterieure_vm",
-    "motif_creation_ou_suppression",
-    "reference_juridique_code", "reference_juridique_reference"
-  )) %>%
-  mutate(annee = 2024L) %>%
-  relocate(annee)
-
-# Feuille 7 : rattachement principal uniquement (une ligne par dépense)
-TE_24_progr_princ <- TE_24_progr %>%
-  filter(programme_reference == "A titre principal")
-
-# Nombre de rattachements subsidiaires
-TE_24_progr_subs <- TE_24_progr %>%
-  filter(programme_reference == "A titre subsidiaire") %>%
-  count(numero, name = "n_programmes_subsidiaires")
-
-TE_24 <- TE_24_expli %>%
-  left_join(drop_extra_keys(TE_24_chiff), by = "numero") %>%
-  left_join(drop_extra_keys(TE_24_echea), by = "numero") %>%
-  left_join(drop_extra_keys(TE_24_benef), by = "numero") %>%
-  left_join(drop_extra_keys(TE_24_metho), by = "numero") %>%
-  left_join(drop_extra_keys(TE_24_refju), by = "numero") %>%
-  left_join(drop_extra_keys(TE_24_progr_princ), by = "numero") %>%
-  left_join(TE_24_progr_subs, by = "numero") %>%
-  mutate(
-    n_programmes_subsidiaires = coalesce(n_programmes_subsidiaires, 0L),
-    annee = 2024L
-  ) %>%
-  relocate(annee)
-
-# On se débarasse des feuilles séparées
-rm(
-  TE_24_expli,
-  TE_24_chiff,
-  TE_24_echea,
-  TE_24_metho,
-  TE_24_progr,
-  TE_24_benef,
-  TE_24_refju,
-  TE_24_progr_princ,
-  TE_24_progr_subs
-)
+```{r}
+#| ref.label: import-2024
+#| eval: false
+#| echo: true
+#| include: true
 ```
 
 ### Fusion des années et report des non-chiffrés (nc)
@@ -3322,227 +3282,46 @@ rm(
 Ici, les annexes de PLF des trois années sont compilées en une seule base de données.
 
 ```{r}
+#| ref.label: panel
 #| eval: false
-# Convertit en texte sans passer par la notation scientifique (1e+05)
-# pour éviter les conflits de types entre millésimes au moment de l'empilement
-en_texte <- function(x) {
-  if (is.numeric(x)) ifelse(is.na(x), NA_character_, formatC(x, format = "fg", digits = 15))
-  else as.character(x)
-}
-
-motif_chiffrage <- "^(realisation|prevision)_\\d{4}$"
-liste_TE <- list(TE_24, TE_25, TE_26, TE_27)
-
-# ----------------------------------------------------------------------
-# 1. Table principale : une ligne par dépense x millésime
-#    (les colonnes de chiffrage sont retirées : elles vont dans la table 2)
-# ----------------------------------------------------------------------
-TE_panel <- liste_TE %>%
-  lapply(function(df) {
-    df %>%
-      select(-matches(motif_chiffrage)) %>%
-      rename(millesime = annee) %>%
-      mutate(across(everything(), en_texte))
-  }) %>%
-  bind_rows() %>%
-  mutate(millesime = as.integer(millesime),
-         n_programmes_subsidiaires = as.integer(n_programmes_subsidiaires),
-         beneficiaire_nombre = suppressWarnings(as.numeric(beneficiaire_nombre))) %>%
-  group_by(numero) %>%
-  mutate(premier_millesime = min(millesime),
-         dernier_millesime = max(millesime),
-         n_millesimes      = n()) %>%
-  ungroup()
-
-# ----------------------------------------------------------------------
-# 2. Table des chiffrages : une ligne par dépense x millésime x année chiffrée
-# ----------------------------------------------------------------------
-TE_chiffrage <- liste_TE %>%
-  lapply(function(df) {
-    df %>%
-      select(numero, millesime = annee, matches(motif_chiffrage)) %>%
-      mutate(across(everything(), en_texte)) %>%
-      pivot_longer(matches(motif_chiffrage),
-                   names_to = c("statut", "annee_chiffree"),
-                   names_pattern = "^(realisation|prevision)_(\\d{4})$",
-                   values_to = "montant_brut")
-  }) %>%
-  bind_rows() %>%
-  mutate(millesime      = as.integer(millesime),
-         annee_chiffree = as.integer(annee_chiffree),
-         montant        = suppressWarnings(as.numeric(montant_brut)),
-         # symboles non numériques conservés (voir la légende de la feuille Chiffrages)
-         code_non_chiffre = if_else(is.na(montant), montant_brut, NA_character_))
-
-# ----------------------------------------------------------------------
-# 3. Dépenses déclassées (feuille 8) : table à part, même logique
-# ----------------------------------------------------------------------
-TE_declassees <- list(TE_25_modal, TE_26_modal, TE_27_modal) %>%
-  lapply(function(df) mutate(df, across(everything(), en_texte))) %>%
-  bind_rows() %>%
-  rename(millesime = annee) %>%
-  mutate(millesime = as.integer(millesime))
-
-# ----------------------------------------------------------------------
-# 4. Table de travail complète
-# ----------------------------------------------------------------------
-TE_complet <- TE_panel %>%
-  inner_join(TE_chiffrage, by = c("numero", "millesime"))
+#| echo: true
+#| include: true
 ```
 
 Dans le tome II Voies et Moyens du PLF 2027, une note p. 18 précise : "\**Pour rappel, lorsqu’une dépense est nc en 2026 mais chiffrée en 2025, ce dernier coût connu est reporté.*" Les montants connus des nc sont ainsi reportés les années suivantes dans le code qui suit, et on obtient, après vérification, les mêmes totaux que dans les trois PLF correspondants. Attention, tous les nc n'ont pas fait l'objet d'une évaluation les années passées, ils sont ainsi comptés comme nuls, et sous-estiment donc le coût réel du total des dépenses fiscales.
 
 ```{r}
-#| code-fold: true
-#| code-summary: "Voir le code"
+#| ref.label: report-nc
 #| eval: false
-# On reporte sur les deux bases de données
-# Chiffrage
-TE_chiffrage <- TE_chiffrage %>%
-  arrange(numero, millesime, annee_chiffree) %>%
-  group_by(numero, millesime) %>%
-  mutate(dernier_connu = montant) %>%
-  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
-  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
-                                  dernier_connu, montant)) %>%
-  ungroup() %>%
-  select(-dernier_connu)
-
-# Tableau panel complet
-TE_complet <- TE_complet %>%
-  arrange(numero, millesime, annee_chiffree) %>%
-  group_by(numero, millesime) %>%
-  mutate(dernier_connu = montant) %>%
-  tidyr::fill(dernier_connu, .direction = "down") %>%   # dernier montant numérique connu
-  mutate(montant_report = if_else(code_non_chiffre %in% "nc",
-                                  dernier_connu, montant)) %>%
-  ungroup() %>%
-  select(-dernier_connu)
+#| echo: true
+#| include: true
 ```
 
-## Ancien code
+### Ancienne convention TVA
 
-On va revenir à un graph plus simple :
+Les annexes « TVA toutes APU » donnent le coût des dépenses de TVA avant transferts aux autres administrations publiques.
 
 ```{r}
-#| code-fold: true
-#| code-summary: "Voir le code"
+#| ref.label: tva-toutes-apu
 #| eval: false
-set.seed(42)
-
-TE_chiffrage %>%
-  filter(statut == "realisation", annee_chiffree %in% c("2023", "2024", "2025")) %>%
-  group_by(annee_chiffree) %>%
-  mutate(is_top15 = row_number(desc(montant_report)) <= 15) %>%
-  group_by(numero) %>%
-  arrange(annee_chiffree, .by_group = TRUE) %>%
-  mutate(
-    # was the point in the top 15 the previous year? (FALSE if first year or absent)
-    prev_top15 = coalesce(lag(is_top15) & lag(annee_chiffree) == annee_chiffree - 1, FALSE)
-  ) %>%
-  ungroup() %>%
-  mutate(
-    categorie = case_when(
-      annee_chiffree == min(annee_chiffree) & is_top15 ~ "stable",  # first year: only top 15 coloured
-      is_top15  &  prev_top15                          ~ "stable",  # still in the top 15
-      is_top15  & !prev_top15                          ~ "entre",   # entering
-      !is_top15 &  prev_top15                          ~ "sorti",   # leaving
-      TRUE                                             ~ "autre"
-    ),
-    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
-  ) %>%
-  ggplot(aes(x = x_jit, y = montant_report, group = numero)) +
-  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
-  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.8) +
-  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
-  scale_colour_manual(
-    values = c(stable = "#1F78B4", entre = "#FF7F00", sorti = "#A6CEE3", autre = "grey40"),
-    guide  = "none"
-  ) +
-  scale_x_continuous(breaks = 2023:2025) +
-  scale_y_continuous(
-  breaks = seq(0, 8000, by = 2000),
-  labels = scales::label_number(scale = 1 / 1000, big.mark = " ")
-  ) +
-  labs(
-    title = "Évolution des montants par dépenses fiscale",
-    subtitle = "Un point représente un montant",
-    x = "",
-    y = "Montants (en Md€)",
-    caption = "L'évolution des 15 premières df depuis 2023 est représentée par les dépenses:<br><span style='color:#1F78B4;'>qui restent dans ce top</span>, <span style='color:#FF7F00;'>celles qui y entrent</span> et <span style='color:#A6CEE3;'>celles en sortent</span>."
-  ) +
-  theme_minimal() +
-  theme(
-    #panel.grid.major = element_line(linetype = "dashed"),
-    panel.grid.major = element_blank(),
-    panel.grid.minor = element_blank(),
-    plot.caption.position = "plot",
-    plot.caption = element_markdown(
-      hjust = 0.5,   # Centre le bloc de texte par rapport au graphique
-      halign = 0.5,  # Centre les lignes les unes par rapport aux autres
-      lineheight = 1.2
-    )
-  )
+#| echo: true
+#| include: true
 ```
 
-```{r}
-#| code-fold: true
-#| code-summary: "Voir le code"
-#| eval: false
-set.seed(42)
+Ce coût est ensuite rattaché à chaque dépense fiscale (`montant_ancienne`), à côté du coût en nouvelle convention (`montant_report`).
 
-TE_chiffrage %>%
-  filter(statut == "realisation", annee_chiffree %in% c("2023", "2024", "2025")) %>%
-  group_by(annee_chiffree) %>%
-  mutate(is_top15 = row_number(desc(montant_report)) <= 15) %>%
-  group_by(numero) %>%
-  arrange(annee_chiffree, .by_group = TRUE) %>%
-  mutate(
-    # was the point in the top 15 the previous year? (FALSE if first year or absent)
-    prev_top15 = coalesce(lag(is_top15) & lag(annee_chiffree) == annee_chiffree - 1, FALSE)
-  ) %>%
-  ungroup() %>%
-  mutate(
-    categorie = case_when(
-      annee_chiffree == min(annee_chiffree) & is_top15 ~ "stable",  # first year: only top 15 coloured
-      is_top15  &  prev_top15                          ~ "stable",  # still in the top 15
-      is_top15  & !prev_top15                          ~ "entre",   # entering
-      !is_top15 &  prev_top15                          ~ "sorti",   # leaving
-      TRUE                                             ~ "autre"
-    ),
-    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
-  ) %>%
-  ggplot(aes(x = x_jit, y = montant_report, group = numero)) +
-  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
-  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.8) +
-  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
-  scale_colour_manual(
-    values = c(stable = "#1F78B4", entre = "#FF7F00", sorti = "#A6CEE3", autre = "grey40"),
-    guide  = "none"
-  ) +
-  scale_x_continuous(breaks = 2023:2025) +
-  scale_y_continuous(
-    trans  = "pseudo_log",
-    breaks = c(0, 10, 50, 100, 500, 1000, 2000, 5000, 8000),
-    labels = scales::label_number(big.mark = " ")
-  ) +
-  labs(
-    title = "Évolution des montants par dépenses fiscale",
-    subtitle = "Un point représente un montant",
-    x = "",
-    y = "En logarithme : montants (en M€)",
-    caption = "L'évolution des 15 premières df depuis 2023 est représentée par les dépenses:<br><span style='color:#1F78B4;'>celles qui restent dans le top 15</span>, <span style='color:#FF7F00;'>celles qui entrent dans ce top</span> et <span style='color:#A6CEE3;'>celles qui sortent du top</span>."
-  ) +
-  theme_minimal() +
-  theme(
-    #panel.grid.major = element_line(linetype = "dashed"),
-    panel.grid.major = element_blank(),
-    panel.grid.minor = element_blank(),
-    plot.caption.position = "plot",
-    plot.caption = element_markdown(
-      hjust = 0.5,   # Centre le bloc de texte par rapport au graphique
-      halign = 0.5,  # Centre les lignes les unes par rapport aux autres
-      lineheight = 1.2
-    )
-  )
+```{r}
+#| ref.label: ancienne-convention
+#| eval: false
+#| echo: true
+#| include: true
+```
+
+### Renumérotation au PLF 2027
+
+```{r}
+#| ref.label: renumerotation
+#| eval: false
+#| echo: true
+#| include: true
 ```
