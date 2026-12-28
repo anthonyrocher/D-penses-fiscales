@@ -1957,116 +1957,1033 @@ Visualiser les écarts entre prévisions et réalisations du top 15
 </section>
 <section id="évaluation-des-dépenses-fiscales-depuis-2024" class="level2">
 <h2 class="anchored" data-anchor-id="évaluation-des-dépenses-fiscales-depuis-2024">Évaluation des dépenses fiscales depuis 2024</h2>
-<p>On peut d’abord compter le nombre et la part de dépenses fiscales qui sont évaluées ou non d’année en année.</p>
-<p>Dans les annexes, on trouve l’indication suivante :</p>
-<ul>
-<li>Légende :” - ” (tiret) aucun effet budgétaure, ” ε ” montant inférieur à 0,5 M€ non calculé, ” nc ” montant non calculé</li>
-</ul>
-<p>Dans les graphiques précédents, ” ε ” est compté comme 0, ce qui signifie une minoration des totaux calculés. Il s’agit de comprendre ici si les évaluations sont actualisées fréquement.</p>
-<div class="cell">
-<div class="cell-output-display">
-<table class="table table-striped table-hover table-condensed caption-top table-sm small">
-<caption>Dépenses fiscales non chiffrées (nc), par PLF et année chiffrée</caption>
+<p>On peut d’abord compter le nombre et la part de dépenses fiscales qui sont évaluées ou non d’année en année. Voici ce qui figure dans les PLF et comment cela est traité ici.</p>
+<table class="caption-top table">
 <colgroup>
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
+<col style="width: 23%">
+<col style="width: 26%">
+<col style="width: 50%">
 </colgroup>
 <thead>
 <tr class="header">
-<th data-quarto-table-cell-role="th" style="text-align: left; empty-cells: hide; border-bottom: hidden;"></th>
-<th colspan="4" data-quarto-table-cell-role="th" style="text-align: center; border-bottom: hidden; padding-bottom: 0; padding-left: 3px; padding-right: 3px;"><div style="border-bottom: 1px solid #ddd; padding-bottom: 5px; ">
-Année chiffrée
-</div></th>
-</tr>
-<tr class="even">
-<th style="text-align: left;" data-quarto-table-cell-role="th">PLF</th>
-<th style="text-align: center;" data-quarto-table-cell-role="th">2024</th>
-<th style="text-align: center;" data-quarto-table-cell-role="th">2025</th>
-<th style="text-align: center;" data-quarto-table-cell-role="th">2026</th>
-<th style="text-align: center;" data-quarto-table-cell-role="th">2027</th>
+<th style="text-align: left;">Symbole</th>
+<th style="text-align: left;">Signification</th>
+<th style="text-align: left;">Traitement dans les totaux</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;">2024</td>
-<td style="text-align: center;">91 (19.5 %)</td>
-<td style="text-align: center;">–</td>
-<td style="text-align: center;">–</td>
-<td style="text-align: center;">–</td>
+<td style="text-align: left;">nc</td>
+<td style="text-align: left;">Non chiffrable</td>
+<td style="text-align: left;">Dernier montant connu dans le même PLF, à défaut non compté (= 0)</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">2025</td>
-<td style="text-align: center;">70 (14.8 %)</td>
-<td style="text-align: center;">91 (19.2 %)</td>
-<td style="text-align: center;">–</td>
-<td style="text-align: center;">–</td>
+<td style="text-align: left;">ε</td>
+<td style="text-align: left;">Coût inférieur à 0,5 M€</td>
+<td style="text-align: left;">Non compté = 0</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">2026</td>
-<td style="text-align: center;">57 (12.3 %)</td>
-<td style="text-align: center;">66 (14.2 %)</td>
-<td style="text-align: center;">88 (18.9 %)</td>
-<td style="text-align: center;">–</td>
+<td style="text-align: left;">-</td>
+<td style="text-align: left;">Sans incidence (suppression ou création récente)</td>
+<td style="text-align: left;">Non compté = 0</td>
 </tr>
-<tr class="even">
-<td style="text-align: left;">2027</td>
-<td style="text-align: center;">–</td>
-<td style="text-align: center;">56 (12.2 %)</td>
-<td style="text-align: center;">62 (13.5 %)</td>
-<td style="text-align: center;">83 (18.1 %)</td>
-</tr>
-</tbody><tfoot>
-<tr class="odd">
-<td style="text-align: left; padding: 0;"><span style="font-style: italic;">Note: </span></td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-</tr>
-<tr class="even">
-<td style="text-align: left; padding: 0;"><sup></sup> Nombre de dépenses « nc » (part dans le total des dépenses du PLF).</td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
-</tr>
-</tfoot>
-
+</tbody>
 </table>
+<p>Dans les graphiques précédents, notonq ” ε ” est compté comme 0, ce qui signifie une minoration des totaux calculés. Il s’agit de comprendre ici si les évaluations sont actualisées fréquement.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div id="qaqjcqdykg" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#qaqjcqdykg table {
+  font-family: 'Latin Modern Roman', 'CMU Serif', 'Times New Roman', serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#qaqjcqdykg thead, #qaqjcqdykg tbody, #qaqjcqdykg tfoot, #qaqjcqdykg tr, #qaqjcqdykg td, #qaqjcqdykg th {
+  border-style: none;
+}
+
+#qaqjcqdykg p {
+  margin: 0;
+  padding: 0;
+}
+
+#qaqjcqdykg .gt_table {
+  display: table;
+  border-collapse: collapse;
+  line-height: normal;
+  margin-left: auto;
+  margin-right: auto;
+  color: #333333;
+  font-size: 14px;
+  font-weight: normal;
+  font-style: normal;
+  background-color: #FFFFFF;
+  width: auto;
+  border-top-style: none;
+  border-top-width: 2px;
+  border-top-color: #A8A8A8;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #A8A8A8;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_caption {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+#qaqjcqdykg .gt_title {
+  color: #333333;
+  font-size: 15px;
+  font-weight: initial;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-color: #FFFFFF;
+  border-bottom-width: 0;
+}
+
+#qaqjcqdykg .gt_subtitle {
+  color: #333333;
+  font-size: 85%;
+  font-weight: initial;
+  padding-top: 3px;
+  padding-bottom: 5px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-top-color: #FFFFFF;
+  border-top-width: 0;
+}
+
+#qaqjcqdykg .gt_heading {
+  background-color: #FFFFFF;
+  text-align: center;
+  border-bottom-color: #FFFFFF;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_bottom_border {
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_col_headings {
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #000000;
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+  border-bottom-color: #000000;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_col_heading {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: normal;
+  text-transform: inherit;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: bottom;
+  padding-top: 5px;
+  padding-bottom: 6px;
+  padding-left: 5px;
+  padding-right: 5px;
+  overflow-x: hidden;
+}
+
+#qaqjcqdykg .gt_column_spanner_outer {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: normal;
+  text-transform: inherit;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+#qaqjcqdykg .gt_column_spanner_outer:first-child {
+  padding-left: 0;
+}
+
+#qaqjcqdykg .gt_column_spanner_outer:last-child {
+  padding-right: 0;
+}
+
+#qaqjcqdykg .gt_column_spanner {
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+  border-bottom-color: #000000;
+  vertical-align: bottom;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  overflow-x: hidden;
+  display: inline-block;
+  width: 100%;
+}
+
+#qaqjcqdykg .gt_spanner_row {
+  border-bottom-style: hidden;
+}
+
+#qaqjcqdykg .gt_group_heading {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #D3D3D3;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: middle;
+  text-align: left;
+}
+
+#qaqjcqdykg .gt_empty_group_heading {
+  padding: 0.5px;
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #D3D3D3;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  vertical-align: middle;
+}
+
+#qaqjcqdykg .gt_from_md > :first-child {
+  margin-top: 0;
+}
+
+#qaqjcqdykg .gt_from_md > :last-child {
+  margin-bottom: 0;
+}
+
+#qaqjcqdykg .gt_row {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+  margin: 10px;
+  border-top-style: none;
+  border-top-width: 1px;
+  border-top-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: middle;
+  overflow-x: hidden;
+}
+
+#qaqjcqdykg .gt_stub {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-right-style: solid;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#qaqjcqdykg .gt_stub_row_group {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-right-style: solid;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  padding-left: 5px;
+  padding-right: 5px;
+  vertical-align: top;
+}
+
+#qaqjcqdykg .gt_row_group_first td {
+  border-top-width: 2px;
+}
+
+#qaqjcqdykg .gt_row_group_first th {
+  border-top-width: 2px;
+}
+
+#qaqjcqdykg .gt_summary_row {
+  color: #333333;
+  background-color: #FFFFFF;
+  text-transform: inherit;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#qaqjcqdykg .gt_first_summary_row {
+  border-top-style: solid;
+  border-top-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_first_summary_row.thick {
+  border-top-width: 2px;
+}
+
+#qaqjcqdykg .gt_last_summary_row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_grand_summary_row {
+  color: #333333;
+  background-color: #FFFFFF;
+  text-transform: inherit;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#qaqjcqdykg .gt_first_grand_summary_row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-top-style: double;
+  border-top-width: 6px;
+  border-top-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_last_grand_summary_row_top {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-style: double;
+  border-bottom-width: 6px;
+  border-bottom-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_striped {
+  background-color: rgba(128, 128, 128, 0.05);
+}
+
+#qaqjcqdykg .gt_table_body {
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #000000;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #000000;
+}
+
+#qaqjcqdykg .gt_footnotes {
+  color: #333333;
+  background-color: #FFFFFF;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_footnote {
+  margin: 0px;
+  font-size: 90%;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#qaqjcqdykg .gt_sourcenotes {
+  color: #333333;
+  background-color: #FFFFFF;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+}
+
+#qaqjcqdykg .gt_sourcenote {
+  font-size: 13px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#qaqjcqdykg .gt_left {
+  text-align: left;
+}
+
+#qaqjcqdykg .gt_center {
+  text-align: center;
+}
+
+#qaqjcqdykg .gt_right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#qaqjcqdykg .gt_font_normal {
+  font-weight: normal;
+}
+
+#qaqjcqdykg .gt_font_bold {
+  font-weight: bold;
+}
+
+#qaqjcqdykg .gt_font_italic {
+  font-style: italic;
+}
+
+#qaqjcqdykg .gt_super {
+  font-size: 65%;
+}
+
+#qaqjcqdykg .gt_footnote_marks {
+  font-size: 75%;
+  vertical-align: 0.4em;
+  position: initial;
+}
+
+#qaqjcqdykg .gt_asterisk {
+  font-size: 100%;
+  vertical-align: 0;
+}
+
+#qaqjcqdykg .gt_indent_1 {
+  text-indent: 5px;
+}
+
+#qaqjcqdykg .gt_indent_2 {
+  text-indent: 10px;
+}
+
+#qaqjcqdykg .gt_indent_3 {
+  text-indent: 15px;
+}
+
+#qaqjcqdykg .gt_indent_4 {
+  text-indent: 20px;
+}
+
+#qaqjcqdykg .gt_indent_5 {
+  text-indent: 25px;
+}
+
+#qaqjcqdykg .katex-display {
+  display: inline-flex !important;
+  margin-bottom: 0.75em !important;
+}
+
+#qaqjcqdykg div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+  height: 0px !important;
+}
+</style>
+<table class="gt_table" style="table-layout:fixed;width:0px;" data-quarto-disable-processing="true" data-quarto-bootstrap="false">
+  <colgroup>
+    <col style="width:80px;">
+    <col style="width:120px;">
+    <col style="width:120px;">
+    <col style="width:120px;">
+    <col style="width:120px;">
+  </colgroup>
+  <thead>
+    <tr class="gt_heading">
+      <td colspan="5" class="gt_heading gt_title gt_font_normal gt_bottom_border" style="">Dépenses fiscales non chiffrées (nc), par PLF et année chiffrée</td>
+    </tr>
+    
+    <tr class="gt_col_headings gt_spanner_row">
+      <th class="gt_col_heading gt_columns_bottom_border gt_left" rowspan="2" colspan="1" scope="col" id="millesime">PLF</th>
+      <th class="gt_center gt_columns_top_border gt_column_spanner_outer" rowspan="1" colspan="4" scope="colgroup" id="Année chiffrée">
+        <div class="gt_column_spanner">Année chiffrée</div>
+      </th>
+    </tr>
+    <tr class="gt_col_headings">
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="a2024">2024</th>
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="a2025">2025</th>
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="a2026">2026</th>
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="a2027">2027</th>
+    </tr>
+  </thead>
+  <tbody class="gt_table_body">
+    <tr><td headers="millesime" class="gt_row gt_left">2024</td>
+<td headers="2024" class="gt_row gt_center">91 (19,5&nbsp;%)</td>
+<td headers="2025" class="gt_row gt_center">–</td>
+<td headers="2026" class="gt_row gt_center">–</td>
+<td headers="2027" class="gt_row gt_center">–</td></tr>
+    <tr><td headers="millesime" class="gt_row gt_left">2025</td>
+<td headers="2024" class="gt_row gt_center">70 (14,8&nbsp;%)</td>
+<td headers="2025" class="gt_row gt_center">91 (19,2&nbsp;%)</td>
+<td headers="2026" class="gt_row gt_center">–</td>
+<td headers="2027" class="gt_row gt_center">–</td></tr>
+    <tr><td headers="millesime" class="gt_row gt_left">2026</td>
+<td headers="2024" class="gt_row gt_center">57 (12,3&nbsp;%)</td>
+<td headers="2025" class="gt_row gt_center">66 (14,2&nbsp;%)</td>
+<td headers="2026" class="gt_row gt_center">88 (18,9&nbsp;%)</td>
+<td headers="2027" class="gt_row gt_center">–</td></tr>
+    <tr><td headers="millesime" class="gt_row gt_left">2027</td>
+<td headers="2024" class="gt_row gt_center">–</td>
+<td headers="2025" class="gt_row gt_center">56 (12,2&nbsp;%)</td>
+<td headers="2026" class="gt_row gt_center">62 (13,5&nbsp;%)</td>
+<td headers="2027" class="gt_row gt_center">83 (18,1&nbsp;%)</td></tr>
+  </tbody>
+  <tfoot>
+    <tr class="gt_sourcenotes">
+      <td class="gt_sourcenote" colspan="5">Note : nombre de dépenses « nc » (part dans le total des dépenses du PLF).</td>
+    </tr>
+  </tfoot>
+</table>
+</div>
 </div>
 </div>
 <div class="cell">
 <div class="cell-output-display">
-<table class="table caption-top table-sm table-striped small">
-<caption>Changements de statut de chiffrage d'un PLF à l'autre</caption>
-<thead>
-<tr class="header">
-<th style="text-align: right;" data-quarto-table-cell-role="th">millesime</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">chiffré → nc</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">nc → chiffré</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: right;">2025</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">26</td>
-</tr>
-<tr class="even">
-<td style="text-align: right;">2026</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">43</td>
-</tr>
-<tr class="odd">
-<td style="text-align: right;">2027</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">36</td>
-</tr>
-</tbody>
+<div id="jpgcruzkep" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#jpgcruzkep table {
+  font-family: 'Latin Modern Roman', 'CMU Serif', 'Times New Roman', serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#jpgcruzkep thead, #jpgcruzkep tbody, #jpgcruzkep tfoot, #jpgcruzkep tr, #jpgcruzkep td, #jpgcruzkep th {
+  border-style: none;
+}
+
+#jpgcruzkep p {
+  margin: 0;
+  padding: 0;
+}
+
+#jpgcruzkep .gt_table {
+  display: table;
+  border-collapse: collapse;
+  line-height: normal;
+  margin-left: auto;
+  margin-right: auto;
+  color: #333333;
+  font-size: 14px;
+  font-weight: normal;
+  font-style: normal;
+  background-color: #FFFFFF;
+  width: auto;
+  border-top-style: none;
+  border-top-width: 2px;
+  border-top-color: #A8A8A8;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #A8A8A8;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_caption {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+#jpgcruzkep .gt_title {
+  color: #333333;
+  font-size: 15px;
+  font-weight: initial;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-color: #FFFFFF;
+  border-bottom-width: 0;
+}
+
+#jpgcruzkep .gt_subtitle {
+  color: #333333;
+  font-size: 85%;
+  font-weight: initial;
+  padding-top: 3px;
+  padding-bottom: 5px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-top-color: #FFFFFF;
+  border-top-width: 0;
+}
+
+#jpgcruzkep .gt_heading {
+  background-color: #FFFFFF;
+  text-align: center;
+  border-bottom-color: #FFFFFF;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_bottom_border {
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_col_headings {
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #000000;
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+  border-bottom-color: #000000;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_col_heading {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: normal;
+  text-transform: inherit;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: bottom;
+  padding-top: 5px;
+  padding-bottom: 6px;
+  padding-left: 5px;
+  padding-right: 5px;
+  overflow-x: hidden;
+}
+
+#jpgcruzkep .gt_column_spanner_outer {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: normal;
+  text-transform: inherit;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+#jpgcruzkep .gt_column_spanner_outer:first-child {
+  padding-left: 0;
+}
+
+#jpgcruzkep .gt_column_spanner_outer:last-child {
+  padding-right: 0;
+}
+
+#jpgcruzkep .gt_column_spanner {
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+  border-bottom-color: #000000;
+  vertical-align: bottom;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  overflow-x: hidden;
+  display: inline-block;
+  width: 100%;
+}
+
+#jpgcruzkep .gt_spanner_row {
+  border-bottom-style: hidden;
+}
+
+#jpgcruzkep .gt_group_heading {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #D3D3D3;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: middle;
+  text-align: left;
+}
+
+#jpgcruzkep .gt_empty_group_heading {
+  padding: 0.5px;
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #D3D3D3;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  vertical-align: middle;
+}
+
+#jpgcruzkep .gt_from_md > :first-child {
+  margin-top: 0;
+}
+
+#jpgcruzkep .gt_from_md > :last-child {
+  margin-bottom: 0;
+}
+
+#jpgcruzkep .gt_row {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+  margin: 10px;
+  border-top-style: none;
+  border-top-width: 1px;
+  border-top-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 1px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 1px;
+  border-right-color: #D3D3D3;
+  vertical-align: middle;
+  overflow-x: hidden;
+}
+
+#jpgcruzkep .gt_stub {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-right-style: solid;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#jpgcruzkep .gt_stub_row_group {
+  color: #333333;
+  background-color: #FFFFFF;
+  font-size: 100%;
+  font-weight: initial;
+  text-transform: inherit;
+  border-right-style: solid;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+  padding-left: 5px;
+  padding-right: 5px;
+  vertical-align: top;
+}
+
+#jpgcruzkep .gt_row_group_first td {
+  border-top-width: 2px;
+}
+
+#jpgcruzkep .gt_row_group_first th {
+  border-top-width: 2px;
+}
+
+#jpgcruzkep .gt_summary_row {
+  color: #333333;
+  background-color: #FFFFFF;
+  text-transform: inherit;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#jpgcruzkep .gt_first_summary_row {
+  border-top-style: solid;
+  border-top-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_first_summary_row.thick {
+  border-top-width: 2px;
+}
+
+#jpgcruzkep .gt_last_summary_row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_grand_summary_row {
+  color: #333333;
+  background-color: #FFFFFF;
+  text-transform: inherit;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#jpgcruzkep .gt_first_grand_summary_row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-top-style: double;
+  border-top-width: 6px;
+  border-top-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_last_grand_summary_row_top {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 5px;
+  padding-right: 5px;
+  border-bottom-style: double;
+  border-bottom-width: 6px;
+  border-bottom-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_striped {
+  background-color: rgba(128, 128, 128, 0.05);
+}
+
+#jpgcruzkep .gt_table_body {
+  border-top-style: solid;
+  border-top-width: 2px;
+  border-top-color: #000000;
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-bottom-color: #000000;
+}
+
+#jpgcruzkep .gt_footnotes {
+  color: #333333;
+  background-color: #FFFFFF;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_footnote {
+  margin: 0px;
+  font-size: 90%;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#jpgcruzkep .gt_sourcenotes {
+  color: #333333;
+  background-color: #FFFFFF;
+  border-bottom-style: none;
+  border-bottom-width: 2px;
+  border-bottom-color: #D3D3D3;
+  border-left-style: none;
+  border-left-width: 2px;
+  border-left-color: #D3D3D3;
+  border-right-style: none;
+  border-right-width: 2px;
+  border-right-color: #D3D3D3;
+}
+
+#jpgcruzkep .gt_sourcenote {
+  font-size: 13px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+#jpgcruzkep .gt_left {
+  text-align: left;
+}
+
+#jpgcruzkep .gt_center {
+  text-align: center;
+}
+
+#jpgcruzkep .gt_right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#jpgcruzkep .gt_font_normal {
+  font-weight: normal;
+}
+
+#jpgcruzkep .gt_font_bold {
+  font-weight: bold;
+}
+
+#jpgcruzkep .gt_font_italic {
+  font-style: italic;
+}
+
+#jpgcruzkep .gt_super {
+  font-size: 65%;
+}
+
+#jpgcruzkep .gt_footnote_marks {
+  font-size: 75%;
+  vertical-align: 0.4em;
+  position: initial;
+}
+
+#jpgcruzkep .gt_asterisk {
+  font-size: 100%;
+  vertical-align: 0;
+}
+
+#jpgcruzkep .gt_indent_1 {
+  text-indent: 5px;
+}
+
+#jpgcruzkep .gt_indent_2 {
+  text-indent: 10px;
+}
+
+#jpgcruzkep .gt_indent_3 {
+  text-indent: 15px;
+}
+
+#jpgcruzkep .gt_indent_4 {
+  text-indent: 20px;
+}
+
+#jpgcruzkep .gt_indent_5 {
+  text-indent: 25px;
+}
+
+#jpgcruzkep .katex-display {
+  display: inline-flex !important;
+  margin-bottom: 0.75em !important;
+}
+
+#jpgcruzkep div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+  height: 0px !important;
+}
+</style>
+<table class="gt_table" style="table-layout:fixed;width:0px;" data-quarto-disable-processing="true" data-quarto-bootstrap="false">
+  <colgroup>
+    <col style="width:200px;">
+    <col style="width:140px;">
+    <col style="width:140px;">
+  </colgroup>
+  <thead>
+    <tr class="gt_heading">
+      <td colspan="3" class="gt_heading gt_title gt_font_normal gt_bottom_border" style="">Changements de statut de chiffrage d'un PLF à l'autre</td>
+    </tr>
+    
+    <tr class="gt_col_headings">
+      <th class="gt_col_heading gt_columns_bottom_border gt_left" rowspan="1" colspan="1" scope="col" id="plf">Passage</th>
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="vers_chiffre">nc → chiffré</th>
+      <th class="gt_col_heading gt_columns_bottom_border gt_center" rowspan="1" colspan="1" scope="col" id="vers_nc">chiffré → nc</th>
+    </tr>
+  </thead>
+  <tbody class="gt_table_body">
+    <tr><td headers="plf" class="gt_row gt_left">PLF 2024 → PLF 2025</td>
+<td headers="vers_chiffre" class="gt_row gt_center">26</td>
+<td headers="vers_nc" class="gt_row gt_center">2</td></tr>
+    <tr><td headers="plf" class="gt_row gt_left">PLF 2025 → PLF 2026</td>
+<td headers="vers_chiffre" class="gt_row gt_center">43</td>
+<td headers="vers_nc" class="gt_row gt_center">1</td></tr>
+    <tr><td headers="plf" class="gt_row gt_left">PLF 2026 → PLF 2027</td>
+<td headers="vers_chiffre" class="gt_row gt_center">37</td>
+<td headers="vers_nc" class="gt_row gt_center">1</td></tr>
+  </tbody>
+  <tfoot>
+    <tr class="gt_sourcenotes">
+      <td class="gt_sourcenote" colspan="3">Note : un changement correspond à une dépense et à une année chiffrée dans les deux PLF. Une dépense peut donc compter deux fois, sauf entre les PLF 2024 et 2025, qui n'ont ici qu'une année commune (2024). Les coûts « ε » et « - » sont comptés comme chiffrés. Les dépenses renumérotées au PLF 2027 sont suivies sous leur nouveau numéro.</td>
+    </tr>
+  </tfoot>
 </table>
+</div>
 </div>
 </div>
 <p>On va désormais se concentrer sur celles qui sont évaluées.</p>

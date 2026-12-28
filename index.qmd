@@ -2633,58 +2633,139 @@ Les programmes sont particulièment restés stables en proportion des dépenses 
 
 ## Évaluation des dépenses fiscales depuis 2024
 
-On peut d'abord compter le nombre et la part de dépenses fiscales qui sont évaluées ou non d'année en année.
+On peut d'abord compter le nombre et la part de dépenses fiscales qui sont évaluées ou non d'année en année. Voici ce qui figure dans les PLF et comment cela est traité ici.
 
-Dans les annexes, on trouve l'indication suivante :
+| Symbole | Signification | Traitement dans les totaux |
+|:----------------|:------------------|:-----------------------------------|
+| nc | Non chiffrable | Dernier montant connu dans le même PLF, à défaut non compté (= 0) |
+| ε | Coût inférieur à 0,5 M€ | Non compté = 0 |
+| \- | Sans incidence (suppression ou création récente) | Non compté = 0 |
 
--   Légende :" - " (tiret) aucun effet budgétaure, " ε " montant inférieur à 0,5 M€ non calculé, " nc " montant non calculé
-
-Dans les graphiques précédents, " ε " est compté comme 0, ce qui signifie une minoration des totaux calculés. Il s'agit de comprendre ici si les évaluations sont actualisées fréquement.
+Dans les graphiques précédents, notonq " ε " est compté comme 0, ce qui signifie une minoration des totaux calculés. Il s'agit de comprendre ici si les évaluations sont actualisées fréquement.
 
 ```{r}
 #| echo: false
 #| warning: false
 #| error: false
+# Style « LaTeX » commun aux tableaux gt : filets horizontaux seulement
+style_latex <- function(tab, taille = 14) {
+  tab %>%
+    opt_table_font(font = c("Latin Modern Roman", "CMU Serif",
+                            "Times New Roman", "serif")) %>%
+    tab_options(
+      quarto.disable_processing         = TRUE,   # garde les filets de gt
+      table.font.size                   = px(taille),
+      heading.title.font.size           = px(taille + 1),
+      heading.border.bottom.style       = "none",
+      source_notes.font.size            = px(taille - 1),
+      data_row.padding                  = px(4),
+      table.border.top.style            = "none",
+      table.border.bottom.style         = "none",
+      column_labels.border.top.width    = px(2),
+      column_labels.border.top.color    = "black",
+      column_labels.border.bottom.width = px(1),
+      column_labels.border.bottom.color = "black",
+      table_body.border.top.color       = "black",
+      table_body.hlines.style           = "none",
+      table_body.border.bottom.width    = px(2),
+      table_body.border.bottom.color    = "black"
+    )
+}
+
 nc_tab <- TE_chiffrage %>%
   filter(annee_chiffree %in% 2024:2027) %>%
   mutate(code = str_to_lower(str_squish(as.character(montant_brut))),
          est_nc = code %in% c("nc", "n.c.", "n.c")) %>%
   group_by(millesime, annee_chiffree) %>%
   summarise(n = n(), nc = sum(est_nc, na.rm = TRUE), .groups = "drop") %>%
-  mutate(cellule = sprintf("%d (%.1f %%)", nc, 100 * nc / n)) %>%
+  mutate(cellule = paste0(nc, " (", number(100 * nc / n, accuracy = 0.1,
+                                           decimal.mark = ","), "\u00a0%)")) %>%
   select(millesime, annee_chiffree, cellule) %>%
   pivot_wider(names_from = annee_chiffree, values_from = cellule,
-              values_fill = "–") %>%
+              names_sort = TRUE, values_fill = "–") %>%
   arrange(millesime)
 
 nc_tab %>%
-  kable(col.names = c("PLF", names(nc_tab)[-1]),
-        align = c("l", rep("c", ncol(nc_tab) - 1)),
-        caption = "Dépenses fiscales non chiffrées (nc), par PLF et année chiffrée") %>%
-  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
-                full_width = FALSE) %>%
-  add_header_above(c(" " = 1, "Année chiffrée" = ncol(nc_tab) - 1)) %>%
-  footnote(general = "Nombre de dépenses « nc » (part dans le total des dépenses du PLF).")
+  gt() %>%
+  cols_label(millesime = "PLF") %>%
+  tab_spanner(label = "Année chiffrée", columns = -millesime) %>%
+  cols_align("left", millesime) %>%
+  cols_align("center", -millesime) %>%
+  cols_width(millesime ~ px(80), everything() ~ px(120)) %>%
+  tab_header(title = "Dépenses fiscales non chiffrées (nc), par PLF et année chiffrée") %>%
+  tab_source_note("Note : nombre de dépenses « nc » (part dans le total des dépenses du PLF).") %>%
+  style_latex()
 ```
 
 ```{r}
 #| echo: false
 #| warning: false
 #| error: false
-TE_chiffrage %>%
+# Style « LaTeX » commun aux tableaux gt : filets horizontaux seulement
+style_latex <- function(tab, taille = 14) {
+  tab %>%
+    opt_table_font(font = c("Latin Modern Roman", "CMU Serif",
+                            "Times New Roman", "serif")) %>%
+    tab_options(
+      quarto.disable_processing         = TRUE,   # garde les filets de gt
+      table.font.size                   = px(taille),
+      heading.title.font.size           = px(taille + 1),
+      heading.border.bottom.style       = "none",
+      source_notes.font.size            = px(taille - 1),
+      data_row.padding                  = px(4),
+      table.border.top.style            = "none",
+      table.border.bottom.style         = "none",
+      column_labels.border.top.width    = px(2),
+      column_labels.border.top.color    = "black",
+      column_labels.border.bottom.width = px(1),
+      column_labels.border.bottom.color = "black",
+      table_body.border.top.color       = "black",
+      table_body.hlines.style           = "none",
+      table_body.border.bottom.width    = px(2),
+      table_body.border.bottom.color    = "black"
+    )
+}
+
+statuts <- TE_chiffrage %>%
   filter(annee_chiffree %in% 2024:2027) %>%
-  mutate(nc = str_to_lower(str_squish(as.character(montant_brut))) == "nc") %>%
+  mutate(numero = norm_num(numero),
+         nc     = str_to_lower(str_squish(as.character(montant_brut))) == "nc",
+         # le 940205 du PLF 2026 est une autre dépense que celui du PLF 2027
+         numero = if_else(numero == "940205" & millesime < 2027,
+                          "940205 (PLF 2026)", numero)) %>%
+  # numérotation du PLF 2027 pour tous les PLF
+  left_join(select(correspondance, numero_2026, numero_2027),
+            by = c("numero" = "numero_2026")) %>%
+  mutate(numero = coalesce(numero_2027, numero)) %>%
+  # dépenses fusionnées : nc seulement si toutes le sont
+  group_by(numero, annee_chiffree, millesime) %>%
+  summarise(nc = all(nc), .groups = "drop") %>%
   arrange(numero, annee_chiffree, millesime) %>%
   group_by(numero, annee_chiffree) %>%
   mutate(transition = case_when(
-    lag(nc) == FALSE & nc ~ "chiffré → nc",
-    lag(nc) == TRUE & !nc ~ "nc → chiffré")) %>%
+    lag(nc) & !nc ~ "vers_chiffre",
+    !lag(nc) & nc ~ "vers_nc")) %>%
   ungroup() %>%
-  count(millesime, transition) %>%
   filter(!is.na(transition)) %>%
+  count(millesime, transition) %>%
   pivot_wider(names_from = transition, values_from = n, values_fill = 0) %>%
-  kable(caption = "Changements de statut de chiffrage d'un PLF à l'autre") %>%
-  kable_styling(full_width = FALSE)
+  transmute(plf = paste0("PLF ", millesime - 1, " → PLF ", millesime),
+            vers_chiffre, vers_nc)
+
+statuts %>%
+  gt() %>%
+  cols_label(plf          = "Passage",
+             vers_chiffre = "nc → chiffré",
+             vers_nc      = "chiffré → nc") %>%
+  cols_align("left", plf) %>%
+  cols_align("center", -plf) %>%
+  cols_width(plf ~ px(200), everything() ~ px(140)) %>%
+  tab_header(title = "Changements de statut de chiffrage d'un PLF à l'autre") %>%
+  tab_source_note(paste(
+    "Note : un changement correspond à une dépense et à une année chiffrée dans les deux PLF.",
+    "Une dépense peut donc compter deux fois, sauf entre les PLF 2024 et 2025, qui n'ont ici qu'une année commune (2024).",
+    "Les coûts « ε » et « - » sont comptés comme chiffrés. Les dépenses renumérotées au PLF 2027 sont suivies sous leur nouveau numéro.")) %>%
+  style_latex()
 ```
 
 On va désormais se concentrer sur celles qui sont évaluées.
