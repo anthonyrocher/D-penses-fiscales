@@ -3625,18 +3625,18 @@ calc_gini(montant_report) %>%
 ```
 
 
-## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?
+## Combien pèsent les dépenses fiscales déclassées ?
+
+Une dépense fiscale est déclassée quand l'administration considère qu'elle fait partie des règles normales de l'impôt. Elle sort alors du total officiel, mais la mesure continue de s'appliquer et son coût reste publié à part. Le graphique suivant compare les totaux de chaque PLF, avec et sans ces dépenses :
 
 ```{r}
 #| echo: false
 #| warning: false
-#| error: false
 #| fig-width: 10
-#| fig-height: 6.5
-decalage <- 0        # mettre 75000 pour retrouver l'axe tronqué
-pas      <- 20000    # écart entre graduations (en M€)
+#| fig-height: 6
+en_md1 <- function(x) number(x / 1000, accuracy = 0.1, decimal.mark = ",")
 
-donnees_plot <- TE_complet_et_declassees %>%
+totaux_declassees <- TE_complet_et_declassees %>%
   filter(annee_chiffree %in% 2024:2027) %>%
   group_by(millesime, annee_chiffree) %>%
   summarise(
@@ -3644,82 +3644,188 @@ donnees_plot <- TE_complet_et_declassees %>%
     cost_avec = sum(montant_report,             na.rm = TRUE),
     .groups = "drop"
   ) %>%
-  # garde les emplacements vides pour que chaque millésime reste à sa place
-  tidyr::complete(millesime = 2024:2027, annee_chiffree = 2024:2027) %>%
-  mutate(
-    millesime  = factor(millesime),
-    plot_hors  = cost_hors - decalage,
-    plot_avec  = cost_avec - decalage,
-    label_hors = scales::number(cost_hors / 1000, accuracy = 0.1,
-                                big.mark = " ", decimal.mark = ","),
-    label_avec = scales::number(cost_avec / 1000, accuracy = 0.1,
-                                big.mark = " ", decimal.mark = ",")
-  )
+  # Colonnes de même largeur, centrées sur l'année chiffrée
+  group_by(annee_chiffree) %>%
+  mutate(x = annee_chiffree + (row_number(millesime) - (n() + 1) / 2) * 0.3) %>%
+  ungroup() %>%
+  mutate(millesime = factor(millesime))
 
-ggplot(donnees_plot, aes(x = annee_chiffree, group = millesime)) +
-
-  geom_col(aes(y = plot_hors, fill = millesime),
-           position = position_dodge(width = 0.9),
-           alpha = 0.6, width = 0.9, na.rm = TRUE) +
-
-  geom_col(aes(y = plot_avec, linetype = "Avec dépenses déclassées"),
-           position = position_dodge(width = 0.9),
-           fill = NA, colour = "grey20", linewidth = 0.25,
-           width = 0.9, na.rm = TRUE) +
-
-  geom_text(aes(y = plot_hors, label = label_hors),
-            position = position_dodge(width = 0.9),
-            vjust = 1.5, size = 2.8, colour = "black", na.rm = TRUE) +
-
-  geom_text(aes(y = plot_avec, label = label_avec),
-            position = position_dodge(width = 0.9),
-            vjust = -0.5, size = 2.8, colour = "grey30",
-            fontface = "italic", na.rm = TRUE) +
-
-  scale_fill_manual(
-    name = "PLF (hors déclassées)",
-    values = c("2024" = "#D6E8F2", "2025" = "#A6CEE3",
-               "2026" = "#4F9BCB", "2027" = "#17689C")
-  ) +
-
-  scale_linetype_manual(
-    name = NULL,
-    values = c("Avec dépenses déclassées" = "dashed"),
-    guide = guide_legend(override.aes = list(fill = NA, colour = "grey20"))
-  ) +
-
+ggplot(totaux_declassees, aes(x = x)) +
+  geom_col(aes(y = cost_avec, linetype = "Avec les dépenses déclassées"),
+           fill = NA, colour = "grey40", linewidth = 0.3, width = 0.28) +
+  geom_col(aes(y = cost_hors, fill = millesime), alpha = 0.8, width = 0.28) +
+  geom_text(aes(y = cost_hors, label = en_md1(cost_hors)),
+            vjust = -0.5, size = 3.2, colour = "black") +
+  geom_text(aes(y = cost_avec, label = en_md1(cost_avec)),
+            vjust = -0.5, size = 3.2, colour = "grey30", fontface = "italic") +
+  scale_fill_manual(name = "Total officiel, PLF",
+                    values = c("2024" = "#D6E8F2", "2025" = "#A6CEE3",
+                               "2026" = "#4F9BCB", "2027" = "#17689C")) +
+  scale_linetype_manual(name = NULL, values = c("Avec les dépenses déclassées" = "dashed")) +
+  guides(fill     = guide_legend(order = 1),
+         linetype = guide_legend(order = 2, override.aes = list(fill = NA, colour = "grey40"))) +
   scale_x_continuous(breaks = 2024:2027) +
-
-  scale_y_continuous(
-    breaks = function(lim) seq(0, ceiling(lim[2] / pas) * pas, pas),
-    labels = function(x) scales::number((x + decalage) / 1000,
-                                        big.mark = " ", decimal.mark = ","),
-    expand = expansion(mult = c(0, 0.08))
-  ) +
-
+  scale_y_continuous(breaks = seq(0, 200000, 50000),
+                     labels = function(x) x / 1000,
+                     expand = expansion(mult = c(0, 0.08))) +
   labs(
-    title    = "Montants réalisés et prévisionnels des PLF",
-    subtitle = "Nouvelle convention, avec et sans dépenses déclassées",
-    x = "",
+    title    = "Coût des dépenses fiscales, avec et sans les dépenses déclassées",
+    subtitle = "Par année chiffrée et par PLF, nouvelle convention",
+    x = NULL,
     y = "Montant (en Md€)",
     caption  = paste0(
-      if (decalage > 0) paste0("Note : axe vertical tronqué à ", decalage, " M€. ") else "",
-      "Les totaux intègrent des modifications de périmètre ainsi qu’une renumérotation liée à la TVA.\n",
-      "Barres pleines : hors dépenses déclassées ; contours en pointillés : avec dépenses déclassées.")
+      "Note : chaque total suit le périmètre de son PLF. Montants « nc » remplacés par le dernier montant connu.\n",
+      "Quatre dépenses de TVA, déclassées au PLF 2027, passent du total officiel aux dépenses déclassées.")
   ) +
-
   theme_minimal() +
   theme(
-    panel.grid.major.x = element_blank(),
-    panel.grid.minor.x = element_blank(),
+    panel.grid.major.x    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    legend.position       = "top",
+    legend.justification  = "left",
+    plot.title.position   = "plot",
     plot.caption.position = "plot",
-    plot.caption = element_text(hjust = 1, size = 8, margin = margin(t = 10))
+    plot.caption = element_text(hjust = 0, size = 8, colour = "grey40", margin = margin(t = 10))
   )
 ```
 
-::: callout-caution
-Attention, le graphique ci-dessus est à interpréter avec prudence. La définition de la norme fiscale reste obscure. Si certains déclassements s'apparentent à des dépenses fiscales qui ne disent pas leur nom (et par conséquence leur chiffre), d'autres, comme le régime mère-fille (premier poste), modifieraient certainement les comportements s'ils prenaient fin.
-:::
+En 2025, réintégrer les dépenses déclassées double presque le total, de 92 à 176 Md€. Trois régimes d'impôt sur les sociétés représentent à eux seuls 70 % du coût des dépenses déclassées :
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 9
+#| fig-height: 6.5
+trois_regimes <- c("330101", "330104", "320103")   # mère-fille, intégration, plus-values
+
+pal_declassees <- c("Dépenses fiscales (total officiel)"           = "#17689C",
+                    "Trois régimes d'impôt sur les sociétés"       = "#E08A2C",
+                    "Autres dépenses déclassées"                   = "#9A9A9A")
+
+# Réalisations 2024 (PLF 2026) et 2025 (PLF 2027), prévisions 2026 et 2027 (PLF 2027)
+detail_declassees <- TE_complet_et_declassees %>%
+  mutate(numero = norm_num(numero)) %>%
+  filter((statut == "realisation" & annee_chiffree %in% c(2024, 2025)) |
+         (statut == "prevision" & millesime == 2027 & annee_chiffree %in% c(2026, 2027))) %>%
+  mutate(groupe = case_when(!declassee                 ~ names(pal_declassees)[1],
+                            numero %in% trois_regimes  ~ names(pal_declassees)[2],
+                            TRUE                       ~ names(pal_declassees)[3]),
+         groupe = factor(groupe, levels = rev(names(pal_declassees))))
+
+empile <- detail_declassees %>%
+  group_by(annee_chiffree, groupe) %>%
+  summarise(cout     = sum(montant_report, na.rm = TRUE),
+            # part du montant reprise du dernier chiffrage connu
+            part_nc  = sum(montant_report[code_non_chiffre %in% "nc"], na.rm = TRUE) / cout,
+            .groups  = "drop") %>%
+  mutate(reporte = part_nc > 0.5,
+         annee   = factor(annee_chiffree,
+                          labels = c("2024\nréalisation\n(PLF 2026)", "2025\nréalisation\n(PLF 2027)",
+                                     "2026\nprévision\n(PLF 2027)",   "2027\nprévision\n(PLF 2027)")))
+
+ggplot(empile, aes(x = annee, y = cout)) +
+  geom_col(aes(fill = groupe, alpha = reporte), width = 0.6) +
+  geom_text(aes(group = groupe, label = paste0(en_md1(cout), if_else(reporte, " *", ""))),
+            position = position_stack(vjust = 0.5), size = 3.5) +
+  geom_text(data = ~ .x %>% group_by(annee) %>% summarise(cout = sum(cout)),
+            aes(label = en_md1(cout)), vjust = -0.6, size = 3.8, fontface = "bold") +
+  scale_fill_manual(values = pal_declassees, name = NULL,
+                    guide = guide_legend(reverse = TRUE)) +
+  scale_alpha_manual(values = c("FALSE" = 0.75, "TRUE" = 0.35), guide = "none") +
+  scale_y_continuous(breaks = seq(0, 200000, 50000),
+                     labels = function(x) x / 1000,
+                     expand = expansion(mult = c(0, 0.08))) +
+  labs(
+    title    = "Les dépenses déclassées pèsent presque autant que les dépenses fiscales",
+    subtitle = "Coût en Md€, nouvelle convention",
+    x = NULL, y = NULL,
+    caption  = paste0(
+      "Trois régimes : sociétés mères et filiales (330101), intégration fiscale (330104), plus-values à long terme (320103).\n",
+      "* Teinte claire : montants 2027 non chiffrés (nc), remplacés par ceux de 2026. L'évolution de 2026 à 2027 n'est donc pas interprétable.")
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.x    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    legend.position       = "top",
+    legend.justification  = "left",
+    plot.title.position   = "plot",
+    plot.caption.position = "plot",
+    plot.caption = element_text(hjust = 0, size = 8, colour = "grey40", margin = margin(t = 10))
+  )
+```
+
+Le détail montre l'écart entre ces trois régimes et les autres. Le régime des sociétés mères et filiales coûte à lui seul quatre fois plus que le crédit d'impôt recherche, première dépense fiscale en 2025 :
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 6
+n_declassees <- 10   # nombre de dépenses affichées
+
+labels_declassees <- c(
+  "330101" = "Régime des sociétés mères et filiales",
+  "330104" = "Intégration fiscale des groupes",
+  "320103" = "Plus-values à long terme (titres de participation)",
+  "110306" = "Décote de l'impôt sur le revenu",
+  "320117" = "Taux réduit d'IS des petites entreprises",
+  "100112" = "Déduction des versements d'épargne retraite (PERP)",
+  "110106" = "Demi-part, enfants majeurs rattachés",
+  "150208" = "Plus-values immobilières, abattement pour durée",
+  "190101" = "Prévoyance et retraite facultatives, indépendants",
+  "150113" = "Plus-values, résidence principale",
+  "740104" = "Franchise en base de TVA (part de l'État)"
+)
+
+declassees_25 <- detail_declassees %>%
+  filter(declassee, annee_chiffree == 2025, montant_report > 0) %>%
+  arrange(desc(montant_report)) %>%
+  mutate(rang    = row_number(),
+         libelle = if_else(rang <= n_declassees,
+                           coalesce(unname(labels_declassees[numero]),
+                                    str_trunc(libelle_legislatif, 50)),
+                           paste0("Autres (", n() - n_declassees, " dépenses)"))) %>%
+  group_by(libelle, groupe = as.character(groupe)) %>%
+  summarise(cout = sum(montant_report), rang = min(rang), .groups = "drop") %>%
+  mutate(libelle = fct_reorder(libelle, -rang))
+
+cir_25 <- detail_declassees %>%
+  filter(numero == "200302", annee_chiffree == 2025) %>%
+  pull(montant_report)
+
+ggplot(declassees_25, aes(x = cout, y = libelle)) +
+  geom_col(aes(fill = groupe), width = 0.7, alpha = 0.8) +
+  geom_vline(xintercept = cir_25, linetype = "dashed", colour = "#17689C") +
+  annotate("text", x = cir_25, y = 3, hjust = -0.03, size = 3.2, colour = "#17689C",
+           label = paste0("Crédit d'impôt recherche, première\ndépense fiscale en 2025 : ",
+                          en_md1(cir_25), " Md€")) +
+  geom_text(aes(label = en_md1(cout)), hjust = -0.3, size = 3.5) +
+  scale_fill_manual(values = pal_declassees, name = NULL) +
+  scale_x_continuous(labels = function(x) x / 1000,
+                     expand = expansion(mult = c(0, 0.08))) +
+  labs(
+    title    = "Trois régimes d'impôt sur les sociétés dominent les dépenses déclassées",
+    subtitle = "Réalisation 2025, en Md€",
+    x = NULL, y = NULL,
+    caption  = "Source : PLF 2027, Voies et moyens tome II, dépenses déclassées. Seules les dépenses chiffrées sont comptées. Nouvelle convention."
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.y    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    axis.text.y           = element_text(size = 10, colour = "grey15"),
+    legend.position       = "top",
+    legend.justification  = "left",
+    plot.title.position   = "plot",
+    plot.caption.position = "plot",
+    plot.caption = element_text(hjust = 0, size = 8, colour = "grey40", margin = margin(t = 10))
+  )
+```
+
+Ces montants sont des ordres de grandeur, et non des recettes récupérables. Le PLF rappelle que la somme des coûts est « dépourvue de réelle signification », car supprimer une mesure changerait les comportements et le coût des autres (PLF 2027, tome II, p. 29). De plus, le régime des sociétés mères et filiales et l'intégration fiscale visent à éviter une double imposition des bénéfices (p. 10). L'administration ne les considère donc pas comme des avantages dérogatoires.
+
+Le coût affiché des dépenses fiscales dépend ainsi largement du périmètre retenu pour la norme fiscale, que l'administration définit elle-même.
 
 ## Les recommendations de la Cour des comptes ont-elles été prises en comptes ?
 
