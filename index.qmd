@@ -3827,18 +3827,149 @@ Ces montants sont des ordres de grandeur, et non des recettes récupérables. Le
 
 Le coût affiché des dépenses fiscales dépend ainsi largement du périmètre retenu pour la norme fiscale, que l'administration définit elle-même.
 
-## Les recommendations de la Cour des comptes ont-elles été prises en comptes ?
+## Les recommandations de la Cour des comptes ont-elles été prises en compte ?
+
+Dans la NEB 2026, la Cour des comptes formule deux recommandations nouvelles. D'après le PLF 2027, la première n'est pas suivie et la seconde ne l'est pas sur l'essentiel : le programme d'évaluation existe, mais il ne porte pas sur les dépenses les plus coûteuses.
+
+### Ventiler par impôt les dépenses communes à l'IR et à l'IS
+
+**Recommandation non suivie.** Le PLF 2027 présente toujours une catégorie « Impôt sur le revenu et impôt sur les sociétés », sans indiquer la part de chaque impôt (p. 17). Elle regroupe 54 dépenses, pour 14,8 Md€ en 2027, soit 16 % du coût total. Le crédit d'impôt recherche (CIR) en représente la moitié (7,4 Md€).
+
+L'enjeu est de mesurer le poids réel des dépenses fiscales dans l'impôt sur les sociétés. La NEB 2026 (p. 36) l'estime à 7,6 % du produit de l'impôt, soit 4,4 Md€ pour 58,2 Md€, en ne comptant que les dépenses propres à l'IS. Or elle indique que la part du CIR qui relève de l'impôt sur le revenu est inférieure à 1 %. En ajoutant le seul CIR, le poids passe à environ 20 %. En ajoutant toute la catégorie commune (14,6 Md€), il atteindrait 33 %, ce qui est un maximum, puisqu'une partie de ces dépenses bénéficie à des contribuables à l'impôt sur le revenu.
+
+### Évaluer en priorité les dépenses les plus coûteuses
+
+**Recommandation non suivie sur l'essentiel.** Le PLF 2027 retient trois thèmes à évaluer en 2027 (p. 35), qui correspondent à quatre dépenses fiscales. Leur coût cumulé est de 190 M€, soit 0,2 % du total. Aucune des quinze dépenses les plus coûteuses, qui concentrent 53 % du coût, n'y figure :
 
 ```{r}
-#| eval: false
-# 1. (Recommandation nouvelle) : À compter du PLF 2027, ventiler par impôt les dépenses
-# fiscales regroupées dans la catégorie Impôts sur le revenu (IR) et sur les sociétés (IS).
-# (DLF).
-# 2. (recommandation nouvelle) : Dès 2027, poursuivre et amplifier le programme d’évaluation
-# systématique des dépenses fiscales en priorisant les plus coûteuses, sur la base d’un
-# calendrier d’évaluation systématique inscrit dans le cadre de la prochaine loi de
-# programmation des finances publiques. (DB, DLF).
+#| echo: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 7.5
+groupes_eval <- c("Les 15 dépenses les plus coûteuses : aucune n'est au programme",
+                  "Les trois thèmes au programme d'évaluation 2027")
+
+labels_eval <- c(
+  "200302" = "Crédit d'impôt recherche",
+  "110246" = "Emploi d'un salarié à domicile",
+  "120401" = "Abattement de 10 % sur les pensions",
+  "520110" = "Pacte Dutreil (transmission d'entreprise)",
+  "940102" = "Exonération des véhicules électriques et à hydrogène *",
+  "120108" = "Participation, intéressement et abondement",
+  "730602" = "TVA à 10 % : restauration",
+  "730502" = "TVA à 10 % : travaux dans les logements",
+  "130201" = "Déduction des dépenses de réparation et d'amélioration",
+  "120146" = "Exonération des heures supplémentaires",
+  "110201" = "Dons des particuliers",
+  "210309" = "Dons des entreprises (mécénat)",
+  "110203" = "Garde des enfants de moins de 6 ans",
+  "800229" = "Tarif réduit : gazole agricole et forestier",
+  "120202" = "Prestations familiales et AAH"
+)
+
+# Dépenses au programme d'évaluation 2027 (PLF 2027, tome II, p. 35)
+themes_eval <- c(
+  "320136" = "Logement social outre-mer (deux dépenses)",   # art. 244 quater X
+  "110256" = "Logement social outre-mer (deux dépenses)",   # art. 199 undecies C
+  "320143" = "Mise à disposition d'une flotte de vélos",
+  "230606" = "Bassins d'emploi à redynamiser"
+)
+
+couts_2027 <- TE_complet %>%
+  mutate(numero = norm_num(numero)) %>%
+  filter(millesime == 2027, annee_chiffree == 2027, !is.na(montant_report)) %>%
+  select(numero, montant_report)
+
+donnees_eval <- bind_rows(
+  couts_2027 %>%
+    slice_max(montant_report, n = 15) %>%
+    mutate(groupe  = groupes_eval[1],
+           libelle = coalesce(unname(labels_eval[numero]), numero)),
+  couts_2027 %>%
+    filter(numero %in% names(themes_eval)) %>%
+    group_by(libelle = unname(themes_eval[numero])) %>%
+    summarise(montant_report = sum(montant_report)) %>%
+    mutate(groupe = groupes_eval[2])
+) %>%
+  mutate(groupe  = factor(groupe, levels = groupes_eval),
+         libelle = fct_reorder(libelle, montant_report))
+
+ggplot(donnees_eval, aes(x = montant_report, y = libelle, fill = groupe)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(aes(label = number(montant_report, accuracy = 1, big.mark = " ")),
+            hjust = -0.2, size = 3.5) +
+  facet_grid(rows = vars(groupe), scales = "free_y", space = "free_y",
+             switch = "y", labeller = label_wrap_gen(24)) +
+  scale_fill_manual(values = setNames(c("#17689C", "#E08A2C"), groupes_eval)) +
+  scale_x_continuous(labels = label_number(big.mark = " "),
+                     expand = expansion(mult = c(0, 0.18))) +
+  labs(
+    title    = "Le programme d'évaluation 2027 ne vise pas les dépenses les plus coûteuses",
+    subtitle = "Coût prévu pour 2027 au PLF 2027, en M€, nouvelle convention",
+    x = NULL, y = NULL,
+    caption  = paste0(
+      "Note : * montant « nc » pour 2027, remplacé par le dernier montant connu.\n",
+      "Source : PLF 2027, Voies et moyens tome II, p. 35 pour le programme d'évaluation.")
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.y    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    panel.spacing         = unit(1.2, "lines"),
+    strip.placement       = "outside",
+    strip.text.y.left     = element_text(angle = 0, face = "bold", hjust = 0),
+    axis.text.y           = element_text(size = 10, colour = "black"),
+    plot.title            = element_text(face = "bold"),
+    plot.title.position   = "plot",
+    plot.caption.position = "plot",
+    plot.caption          = element_text(hjust = 0, colour = "grey30")
+  )
 ```
+
+Le PLF 2027 n'annonce pas non plus de calendrier d'évaluation systématique, que la Cour souhaite voir inscrit dans la prochaine loi de programmation des finances publiques.
+
+**Les programmes précédents ont été peu suivis d'effet.** La Cour relève qu'aucun des trois thèmes prévus pour 2025 n'a donné lieu à une évaluation cette année-là (NEB 2026, p. 40). Pour les cinq thèmes prévus en 2026, nous n'avons pas trouvé de rapport d'évaluation publié à la fin de décembre 2026. Cela ne prouve pas qu'aucun travail n'a été mené. Pourtant, au moins quatre de ces cinq dépenses ont déjà été prolongées de trois ans, ou sont en voie de l'être :
+
+```{r}
+#| echo: false
+#| warning: false
+programme_2026 <- tribble(
+  ~numero,  ~theme,                                                  ~avant, ~apres,          ~texte,
+  "210316", "Crédit d'impôt pour l'agriculture biologique",          "2025", "2028",          "Loi de finances 2026, art. 31",
+  "210318", "Crédit d'impôt en faveur des métiers d'art",            "2026", "2029",          "PLF 2027 adopté, art. 38",
+  "110244", "Souscriptions au capital des SOFICA",                   "2026", "2029",          "PLF 2027 adopté, art. 38",
+  "110236", "Travaux de prévention des risques technologiques (a)",  "2026", "non vérifié",   "–",
+  "150406", "Plus-values de cession d'un droit de surélévation",     "2026", "2029",          "PLF 2027 adopté, art. 28"
+)
+
+programme_2026 %>%
+  left_join(
+    TE_complet %>%
+      mutate(numero = norm_num(numero)) %>%
+      filter(millesime == 2026, annee_chiffree == 2026) %>%
+      select(numero, montant_report),
+    by = "numero"
+  ) %>%
+  mutate(cout = if_else(is.na(montant_report), "nc", as.character(montant_report))) %>%
+  select(numero, theme, cout, avant, apres, texte) %>%
+  gt() %>%
+  tab_header(title = "Les cinq dépenses à évaluer en 2026 et leur échéance") %>%
+  cols_label(numero = "Numéro", theme = "Dépense fiscale", cout = "Coût 2026 (M€)",
+             avant = "Fin prévue", apres = "Nouvelle fin", texte = "Texte") %>%
+  cols_align("left",   columns = c(numero, theme, texte)) %>%
+  cols_align("right",  columns = cout) %>%
+  cols_align("center", columns = c(avant, apres)) %>%
+  tab_source_note("Coût 2026 prévu au PLF 2026. (a) Coût de l'ensemble du crédit d'impôt de l'article 200 quater A, qui comprend aussi l'adaptation des logements à la perte d'autonomie ; le programme ne vise que le 1 bis. Le Sénat a voté une prolongation jusqu'en 2029, mais sa présence dans le texte final n'a pas été vérifiée.") %>%
+  tab_source_note("« PLF 2027 adopté » : texte adopté définitivement le 18 décembre 2026, dont le Conseil constitutionnel est saisi.") %>%
+  style_latex()
+```
+
+À défaut d'évaluation publiée, ces prolongations s'accordent mal avec la méthode que rappelle le PLF 2027 : borner les dépenses fiscales dans le temps « pour en évaluer l'efficacité en amont de leur éventuelle prorogation » (p. 35). Le même constat vaut déjà pour le programme 2027 : le texte adopté repousse de 2029 à 2030 la fin des deux aides au logement social outre-mer, avant leur évaluation.
+
+**Un progrès est à noter sur la qualité des chiffrages.** La part des dépenses dont la fiabilité est jugée bonne ou très bonne passe de 58 % au PLF 2026 (272 sur 465) à 68 % au PLF 2027 (311 sur 459). Le chiffre de 55 % cité par la NEB 2026 se rapporte au PLF 2025.
+
+Sources : [PLF 2027, Voies et moyens tome II](https://www.budget.gouv.fr/documentation/file-download/34342) ; [PLF 2026, Voies et moyens tome II](https://www.budget.gouv.fr/documentation/file-download/30586) ; [NEB 2026, Dépenses fiscales](https://www.ccomptes.fr/sites/default/files/2026-04/NEB-2026-Depenses-fiscales.pdf) ; [BOFiP, prorogation du crédit d'impôt pour l'agriculture biologique](https://bofip.impots.gouv.fr/bofip/14966-PGP.html/ACTU-2026-00032) ; [PLF 2027, texte adopté n° 413](https://www.assemblee-nationale.fr/dyn/17/textes/l17t0413_texte-adopte-provisoire.pdf).
+
 
 ## Données
 
