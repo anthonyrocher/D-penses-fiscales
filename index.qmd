@@ -1122,71 +1122,63 @@ Une dépense fiscale peut être rattachée à plusieurs programmes. **Seul le ra
 
 ## Évolution des dépenses fiscales : effectifs et montants
 
-Les deux graphiques suivant montrent les nombres et les montants des dépenses fiscales depuis 2024. Un PLF d'une année N prévoit son montant pour l'année, fixe la réalisation d'un montant pour l'année N-2 et prévoit la réalisation d'un montant pour l'année N-1. Le second graphique intègre les montants réalisés (2024 et 2025) et les montants prévisionnels (2026 et 2027).
+Commencons par les effectifs des dépenses fiscales depuis 2024. Le tableau suivant montre leurs nombres d'année en année. Il s'agit d'un solde puisque des dépenses fiscales peuvent être créées et supprimées ou prendre fin.
 
 ```{r}
 #| echo: false
 #| warning: false
 #| error: false
-# 1. Nombre de dépenses fiscales par millésime
+# Style « LaTeX » commun aux tableaux gt : filets horizontaux seulement
+style_latex <- function(tab, taille = 14) {
+  tab %>%
+    opt_table_font(font = c("Latin Modern Roman", "CMU Serif",
+                            "Times New Roman", "serif")) %>%
+    tab_options(
+      quarto.disable_processing         = TRUE,   # garde les filets de gt
+      table.font.size                   = px(taille),
+      heading.title.font.size           = px(taille + 1),
+      heading.border.bottom.style       = "none",
+      source_notes.font.size            = px(taille - 1),
+      data_row.padding                  = px(4),
+      table.border.top.style            = "none",
+      table.border.bottom.style         = "none",
+      column_labels.border.top.width    = px(2),
+      column_labels.border.top.color    = "black",
+      column_labels.border.bottom.width = px(1),
+      column_labels.border.bottom.color = "black",
+      table_body.border.top.color       = "black",
+      table_body.hlines.style           = "none",
+      table_body.border.bottom.width    = px(2),
+      table_body.border.bottom.color    = "black"
+    )
+}
+
 nb <- TE_panel %>%
-  count(millesime, name = "valeur") %>%
-  mutate(annee = as.character(millesime)) %>%
-  select(annee, valeur)
+  count(millesime, name = "nombre") %>%
+  arrange(millesime) %>%
+  mutate(delta = nombre - lag(nombre))
 
-# 2. Fonction : une ligne de valeurs + une ligne de variation (Δ)
-make_rows <- function(df, label, digits, delta_label = "\u0394") {
-  df <- arrange(df, annee)
-  wide <- df %>% pivot_wider(names_from = annee, values_from = valeur)
-  delta <- df %>%
-    mutate(valeur = valeur - lag(valeur)) %>%
-    pivot_wider(names_from = annee, values_from = valeur)
-
-  bind_rows(
-    mutate(wide, Indicateur = label),
-    mutate(delta, Indicateur = delta_label)
-  ) %>%
-    relocate(Indicateur)
-}
-
-tab <- make_rows(nb, "Nombre", 0)
-
-decimales <- c(0, 0)
-est_delta <- tab$Indicateur == "\u0394"
-
-fmt_num <- function(x, d, delta = FALSE) {
-  if (is.na(x)) return("–")
-  if (delta) {
-    formatC(x, format = "f", digits = d, flag = "+", decimal.mark = ",")
-  } else {
-    formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
-  }
-}
-
-tab_fmt <- tab %>% mutate(across(-Indicateur, as.character))
-for (i in seq_len(nrow(tab))) {
-  for (j in names(tab)[-1]) {
-    tab_fmt[[j]][i] <- fmt_num(tab[[j]][i], decimales[i], est_delta[i])
-  }
-}
-
-tab_fmt %>%
-  mutate(Indicateur = ifelse(Indicateur == "\u0394", "   \u0394 vs année précédente", Indicateur)) %>%
-  kable(
-    caption = "Dépenses fiscales",
-    align = c("l", rep("c", ncol(tab) - 1)),
-    col.names = c("", names(tab)[-1])
-  ) %>%
-  kable_styling(
-    bootstrap_options = c("striped", "hover", "condensed"),
-    full_width = FALSE,
-    position = "center"
-  ) %>%
-  column_spec(1, width = "14em") %>%
-  column_spec(2:ncol(tab), width = "7em") %>%
-  row_spec(1, bold = TRUE) %>%
-  row_spec(2, italic = TRUE, color = "#7f7f7f")
+tibble(
+  indicateur = c("Nombre", "Δ avec le PLF précédent"),
+  valeurs    = list(number(nb$nombre, big.mark = " "),
+                    if_else(is.na(nb$delta), "–", sprintf("%+d", nb$delta))),
+  millesime  = list(nb$millesime)
+) %>%
+  unnest(c(valeurs, millesime)) %>%
+  pivot_wider(names_from = millesime, values_from = valeurs) %>%
+  gt() %>%
+  cols_label(indicateur = "") %>%
+  tab_spanner(label = "PLF", columns = -indicateur) %>%
+  cols_align("left", indicateur) %>%
+  cols_align("center", -indicateur) %>%
+  cols_width(indicateur ~ px(200), everything() ~ px(90)) %>%
+  tab_style(cell_text(weight = "bold"), cells_body(rows = 1)) %>%
+  tab_style(cell_text(style = "italic", color = "#7f7f7f"), cells_body(rows = 2)) %>%
+  tab_header(title = "Nombre de dépenses fiscales par PLF") %>%
+  style_latex()
 ```
+
+Pour celles qui sont chiffrées, on s'intéresse maintenant à leurs montants, tels qu'ils sont prévus et réalisés par les PLF, en nouvelle et ancienne convention.
 
 ```{r}
 #| echo: false
@@ -1326,7 +1318,7 @@ ggplot(nouvelle_conv, aes(x = x, y = cost_plot, group = millesime)) +
   )
 ```
 
-Le graphique suivant se concentre sur les écarts, en distinguant cette fois nouvelle et ancienne convention.
+Intéressons nous plus particulièrment aux révisions des prévisions et des réalisations :
 
 ```{r}
 #| echo: false
@@ -1385,7 +1377,7 @@ ggplot(revisions, aes(x = x, y = revision, fill = comparaison)) +
   )
 ```
 
-Enfin, on peut rapporter la part des dépenses fiscales aux dépenses publiques.
+Enfin, dans un souci de saisir les ordres de grandeurs, rapportons la part des dépenses fiscales aux dépenses publiques et au PIB :
 
 ```{r}
 #| echo: false
@@ -2052,7 +2044,11 @@ p
 #        bg     = "white")
 ```
 
-On voit assez nettement que certaines dépenses occupent une place prépondérante dans le total. Pour avoir une idée des montants en jeu, voici un nouveau graphique qui représente ces mêmes dépenses au cours des années récentes, avec une attention portée aux 15 premières :
+Les graphiques suivants ont pour objectif de montrer l'évolution des montants pour chaque dépense fiscale depuis 2024. Ils sont assez chargés en information et ne servent qu'à explorer les donnnées à ce stade.
+
+::: {.panel-tabset}
+
+### Échelle linéaire
 
 ```{r}
 #| echo: false
@@ -2062,112 +2058,69 @@ On voit assez nettement que certaines dépenses occupent une place prépondéran
 #| fig-height: 6.5
 set.seed(42)
 
-# --- Paramètres (les mêmes que pour le tableau) ---
+# --- Paramètres ---
 annees_real    <- c(2023, 2024, 2025)
 annees_prev    <- c(2026, 2027)
 millesime_prev <- 2027
-n_top          <- 15
 
-# --- 1. Base classée, sans NA, avec rang N-1 ---
-base_graph <- TE_harmonise %>%
+# --- 1. Un point par dépense et par année, décalé au hasard pour la lisibilité ---
+df_graph <- TE_harmonise %>%
   filter(
     !is.na(montant_report),
     (statut == "realisation" & annee_chiffree %in% annees_real) |
     (statut == "prevision" & millesime == millesime_prev &
        annee_chiffree %in% annees_prev)
   ) %>%
-  group_by(annee_chiffree) %>%
-  arrange(desc(montant_report), .by_group = TRUE) %>%
-  mutate(rang = row_number()) %>%
-  ungroup()
+  mutate(x_jit = annee_chiffree + runif(n(), -0.15, 0.15))
 
-prec <- base_graph %>%
-  transmute(numero,
-            annee_chiffree = annee_chiffree + 1,
-            rang_prec      = rang)
+# --- 2. Graphique commun aux deux onglets : seule l'échelle verticale change ---
+graph_montants <- function(titre_y, echelle_y, y_txt, y_line) {
+  ggplot(df_graph, aes(x = x_jit, y = montant_report)) +
+    geom_line(aes(group = numero), linewidth = 0.1, alpha = 0.5, colour = "grey40") +
+    geom_point(colour = "grey55", size = 1.5, alpha = 0.7) +
+    scale_x_continuous(breaks = c(annees_real, annees_prev)) +
+    echelle_y +
+    # Bandeau Réalisation / Prévision sous les labels de l'axe x
+    annotate("segment", x = min(annees_real) - 0.3, xend = max(annees_real) + 0.3,
+             y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+    annotate("segment", x = min(annees_prev) - 0.3, xend = max(annees_prev) + 0.3,
+             y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
+    annotate("text", x = mean(annees_real), y = y_txt, label = "Réalisation",
+             colour = "grey40", size = 3.3) +
+    annotate("text", x = mean(annees_prev), y = y_txt, label = "Prévision",
+             colour = "grey40", size = 3.3) +
+    coord_cartesian(clip = "off") +
+    labs(
+      title    = "Évolution des montants par dépense fiscale",
+      subtitle = "Un point représente un montant",
+      x = "",
+      y = titre_y,
+      caption = "Les lignes relient les montants d'une même dépense d'une année à l'autre."
+    ) +
+    theme_minimal() +
+    theme(
+      panel.grid.major      = element_blank(),
+      panel.grid.minor      = element_blank(),
+      plot.margin           = margin(t = 5, r = 10, b = 30, l = 5),
+      plot.caption.position = "plot",
+      plot.caption          = element_text(hjust = 0.5)
+    )
+}
 
-# --- 2. Catégories (même logique que le tableau) ---
-df_graph <- base_graph %>%
-  left_join(prec, by = c("numero", "annee_chiffree")) %>%
-  mutate(
-    is_top15   = rang <= n_top,
-    delta_rang = rang_prec - rang,
-    categorie = case_when(
-      !is_top15                                  ~ "autre",
-      fin_incidence_budgetaire == annee_chiffree ~ "fin",
-      annee_chiffree == min(annee_chiffree)      ~ "stable",  # 1re année : top 15 seulement
-      is.na(rang_prec)                           ~ "entree",
-      delta_rang > 0                             ~ "hausse",
-      delta_rang < 0                             ~ "baisse",
-      TRUE                                       ~ "stable"
-    ),
-    categorie = factor(categorie,
-                       levels = c("autre", "stable", "hausse", "baisse", "entree", "fin")),
-    x_jit = annee_chiffree + runif(n(), -0.15, 0.15)
-  ) %>%
-  arrange(categorie)   # les points colorés sont dessinés au-dessus des gris
+ymax <- max(df_graph$montant_report)
 
-# --- 3. Palette (alignée sur le tableau) ---
-pal_graph <- c(
-  autre  = "grey70",
-  stable = "#5B6B7A",   # gris-bleu : reste dans le top 15, rang inchangé
-  hausse = "#2E9E4F",
-  baisse = "#D64545",
-  entree = "#0B5D2A",
-  fin    = "#7E57C2"
-)
-
-# Position du bandeau sous l'axe (en unités de y)
-ymax   <- max(df_graph$montant_report)
-y_txt  <- -0.13 * ymax
-y_line <- -0.16 * ymax
-
-# --- 4. Graphique ---
-ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
-  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
-  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.85) +
-  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
-  scale_colour_manual(values = pal_graph, guide = "none") +
-  scale_x_continuous(breaks = c(annees_real, annees_prev)) +
-  scale_y_continuous(
+graph_montants(
+  titre_y   = "Montants (en Md€)",
+  echelle_y = scale_y_continuous(
     labels = scales::label_number(scale = 1 / 1000, big.mark = " ", decimal.mark = ","),
     expand = expansion(mult = c(0.02, 0.05))
-  ) +
-  # Bandeau Réalisation / Prévision sous les labels de l'axe x
-  annotate("segment", x = min(annees_real) - 0.3, xend = max(annees_real) + 0.3,
-           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
-  annotate("segment", x = min(annees_prev) - 0.3, xend = max(annees_prev) + 0.3,
-           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
-  annotate("text", x = mean(annees_real), y = y_txt, label = "Réalisation",
-           colour = "grey40", size = 3.3) +
-  annotate("text", x = mean(annees_prev), y = y_txt, label = "Prévision",
-           colour = "grey40", size = 3.3) +
-  coord_cartesian(clip = "off") +
-  labs(
-    title    = "Évolution des montants par dépense fiscale",
-    subtitle = "Un point représente un montant",
-    x = "",
-    y = "Montants (en Md€)",
-    caption = paste0(
-      "Évolution du rang des 15 premières dépenses fiscales depuis 2023, prévisions 2026 et 2027 incluses :<br>",
-      "<span style='color:#2E9E4F;'><b>en progression</b></span>, ",
-      "<span style='color:#D64545;'><b>en recul</b></span>, ",
-      "<span style='color:#0B5D2A;'><b>qui entrent</b></span> dans le top 15, ",
-      "<span style='color:#7E57C2;'><b>dont l'incidence budgétaire prend fin</b></span> ",
-      "et <span style='color:#5B6B7A;'><b>au rang inchangé</b></span>."
-    )
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid.major      = element_blank(),
-    panel.grid.minor      = element_blank(),
-    plot.margin           = margin(t = 5, r = 10, b = 30, l = 5),
-    plot.caption.position = "plot",
-    plot.caption = element_markdown(hjust = 0.5, halign = 0.5, lineheight = 1.2)
-  )
+  ),
+  y_txt  = -0.13 * ymax,   # position du bandeau sous l'axe
+  y_line = -0.16 * ymax
+)
 ```
 
-En passant l'échelle des y au logarithme, on peut "zoomer" sur les dépenses fiscales comprises entre 0 et 1 milliard d'euros. On voit alors que si la plupart des dépenses fiscales ont l'air de rester stables (ce notamment car elle sont reportées d'année en année quand elles ne sont pas évaluées), certaines ont des comportement qu'il sera intéressant d'étudier.
+### Échelle logarithmique (zoom)
 
 ```{r}
 #| echo: false
@@ -2175,58 +2128,23 @@ En passant l'échelle des y au logarithme, on peut "zoomer" sur les dépenses fi
 #| error: false
 #| fig-width: 10
 #| fig-height: 6.5
-# On change le bandeau réal et prev
 tr     <- scales::transform_pseudo_log()
 ymax_t <- tr$transform(max(df_graph$montant_report))
 
-y_txt  <- tr$inverse(-0.12 * ymax_t)
-y_line <- tr$inverse(-0.15 * ymax_t)
-
-ggplot(df_graph, aes(x = x_jit, y = montant_report, group = numero)) +
-  geom_line(linewidth = 0.1, alpha = 0.5, colour = "grey40") +
-  geom_point(aes(colour = categorie, size = categorie != "autre"), alpha = 0.85) +
-  scale_size_manual(values = c(1.5, 2.1), guide = "none") +
-  scale_colour_manual(values = pal_graph, guide = "none") +
-  scale_x_continuous(breaks = c(annees_real, annees_prev)) +
-  scale_y_continuous(
+graph_montants(
+  titre_y   = "Montants (en M€, échelle logarithmique)",
+  echelle_y = scale_y_continuous(
     transform = "pseudo_log",   # "trans" si ggplot2 < 3.5
     breaks    = c(0, 10, 50, 100, 500, 1000, 2000, 5000, 8000),
     labels    = scales::label_number(big.mark = " "),
     expand    = expansion(mult = c(0.02, 0.05))
-  ) +
-  # Bandeau Réalisation / Prévision sous les labels de l'axe x
-  annotate("segment", x = min(annees_real) - 0.3, xend = max(annees_real) + 0.3,
-           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
-  annotate("segment", x = min(annees_prev) - 0.3, xend = max(annees_prev) + 0.3,
-           y = y_line, yend = y_line, colour = "grey40", linewidth = 0.3) +
-  annotate("text", x = mean(annees_real), y = y_txt, label = "Réalisation",
-           colour = "grey40", size = 3.3) +
-  annotate("text", x = mean(annees_prev), y = y_txt, label = "Prévision",
-           colour = "grey40", size = 3.3) +
-  coord_cartesian(clip = "off") +
-  labs(
-    title    = "Évolution des montants par dépense fiscale",
-    subtitle = "Un point représente un montant",
-    x = "",
-    y = "Montants (en M€, échelle logarithmique)",
-    caption = paste0(
-      "Évolution du rang des 15 premières dépenses fiscales depuis 2023, prévisions 2026 et 2027 incluses :<br>",
-      "<span style='color:#2E9E4F;'><b>en progression</b></span>, ",
-      "<span style='color:#D64545;'><b>en recul</b></span>, ",
-      "<span style='color:#0B5D2A;'><b>qui entrent</b></span> dans le top 15, ",
-      "<span style='color:#7E57C2;'><b>dont l'incidence budgétaire prend fin</b></span> ",
-      "et <span style='color:#5B6B7A;'><b>au rang inchangé</b></span>."
-    )
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid.major      = element_blank(),
-    panel.grid.minor      = element_blank(),
-    plot.margin           = margin(t = 5, r = 10, b = 30, l = 5),
-    plot.caption.position = "plot",
-    plot.caption = element_markdown(hjust = 0.5, halign = 0.5, lineheight = 1.2)
-  )
+  ),
+  y_txt  = tr$inverse(-0.12 * ymax_t),
+  y_line = tr$inverse(-0.15 * ymax_t)
+)
 ```
+
+:::
 
 Le tableau suivant suit l'évolution des 15 premières dépenses fiscales
 
@@ -2851,31 +2769,6 @@ nc_tab %>%
 #| echo: false
 #| warning: false
 #| error: false
-# Style « LaTeX » commun aux tableaux gt : filets horizontaux seulement
-style_latex <- function(tab, taille = 14) {
-  tab %>%
-    opt_table_font(font = c("Latin Modern Roman", "CMU Serif",
-                            "Times New Roman", "serif")) %>%
-    tab_options(
-      quarto.disable_processing         = TRUE,   # garde les filets de gt
-      table.font.size                   = px(taille),
-      heading.title.font.size           = px(taille + 1),
-      heading.border.bottom.style       = "none",
-      source_notes.font.size            = px(taille - 1),
-      data_row.padding                  = px(4),
-      table.border.top.style            = "none",
-      table.border.bottom.style         = "none",
-      column_labels.border.top.width    = px(2),
-      column_labels.border.top.color    = "black",
-      column_labels.border.bottom.width = px(1),
-      column_labels.border.bottom.color = "black",
-      table_body.border.top.color       = "black",
-      table_body.hlines.style           = "none",
-      table_body.border.bottom.width    = px(2),
-      table_body.border.bottom.color    = "black"
-    )
-}
-
 statuts <- TE_chiffrage %>%
   filter(annee_chiffree %in% 2024:2027) %>%
   mutate(numero = norm_num(numero),
