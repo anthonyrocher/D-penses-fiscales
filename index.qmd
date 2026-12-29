@@ -1448,7 +1448,7 @@ anc_hors_franchise <- function(m, a) {
 
 ## Décomposition des écarts de prévision pour 2026 (PLF 2026 vs. PLF 2027)
 
-Le graphique qui suit se concentre sur le chiffrage de l'année 2026, notamment entre sa prévision en 2026 et la prévision de sa réalisation en 2027.
+Dans sa NEB du printemps 2026, la Cour des comptes décomposait la révision pour l'année 2025. Le graphique qui suit lui fait échos et décompose la différence de chiffrage pour l'année 2026. L'ancienne convention n'est que mentionnée sur le graphique, puisqu'elle n'est qu'une translation linéaire.
 
 ```{r}
 #| echo: false
@@ -1916,6 +1916,74 @@ ggplot(df_rev, aes(x = montant, y = libelle)) +
 ```
 
 L'éxonération des véhicules éléc./hydrogène attire particulièrmement l'attention.
+
+::: {.callout-note icon=false collapse="true"}
+
+### L'exonération des véhicules électriques et à hydrogène
+
+Depuis 2022, l'achat d'une voiture lourde est soumis à une taxe sur la masse en ordre de marche, souvent appelée « malus au poids ». Les véhicules électriques et à hydrogène en sont exonérés (dépense fiscale 940102). Le coût de cette exonération a été multiplié par cinq entre 2023 et 2025, et il devrait encore plus que doubler en 2026 :
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 8
+#| fig-height: 4.8
+vehicules_propres <- TE_complet %>%
+  mutate(numero = norm_num(numero)) %>%
+  filter(numero == "940102", !is.na(montant),
+         (statut == "realisation" & annee_chiffree %in% 2023:2025) |
+         (statut == "prevision" & millesime == 2027 & annee_chiffree == 2026)) %>%
+  mutate(
+    nb = as.numeric(beneficiaire_nombre),   # connu pour les seules années réalisées
+    sous_axe = if_else(
+      statut == "realisation",
+      paste0(annee_chiffree, "\nRéalisation\n",
+             number(nb, big.mark = " "), " véhicules\n",
+             number(montant * 1e6 / nb, accuracy = 10, big.mark = " "), " € par véhicule"),
+      paste0(annee_chiffree, "\nPrévision"))
+  )
+
+ggplot(vehicules_propres, aes(x = annee_chiffree, y = montant)) +
+  geom_col(aes(fill = statut), width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = number(montant, big.mark = " ")), vjust = -0.5, size = 4) +
+  annotate("text", x = 2027, y = 0, label = "nc", vjust = -0.5,
+           size = 4, colour = "grey40", fontface = "italic") +
+  scale_fill_manual(values = c(realisation = "#17689C", prevision = "#A6CEE3")) +
+  scale_x_continuous(breaks = 2023:2027,
+                     labels = c(vehicules_propres$sous_axe[order(vehicules_propres$annee_chiffree)],
+                                "2027\nPrévision"),
+                     limits = c(2022.5, 2027.5)) +
+  scale_y_continuous(labels = label_number(big.mark = " "),
+                     expand = expansion(mult = c(0, 0.1))) +
+  labs(
+    title    = "Une exonération dont le coût a quintuplé en deux ans",
+    subtitle = "Coût de l'exonération des véhicules électriques et à hydrogène, en M€",
+    x = NULL, y = NULL,
+    caption  = paste0(
+      "Note : 2027 n'est pas chiffré (« nc »). Les totaux du PLF 2027 reprennent le montant de 2026.\n",
+      "Sources : PLF 2025, 2026 et 2027, Voies et moyens tome II, dépense fiscale 940102 ; calculs pour le coût par véhicule.")
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid.major.x    = element_blank(),
+    panel.grid.minor      = element_blank(),
+    axis.text.x           = element_text(size = 9, colour = "black", lineheight = 1.2),
+    plot.title            = element_text(face = "bold"),
+    plot.title.position   = "plot",
+    plot.caption.position = "plot",
+    plot.caption          = element_text(hjust = 0, colour = "grey30", margin = margin(t = 10))
+  )
+```
+
+Le nombre de véhicules explique peu cette hausse : il n'a augmenté que de 11 % entre 2023 et 2025. C'est la taxe évitée par véhicule qui a presque quintuplé, d'environ 900 € à 4 200 €. Le barème a en effet été durci : la taxe s'appliquait à partir de 1 800 kg en 2023, puis de 1 600 kg en 2024 et de 1 500 kg en 2026, avec des tarifs plus élevés pour les véhicules les plus lourds. Pour un véhicule de deux tonnes, elle passe ainsi d'environ 2 000 € en 2023 à 5 500 € en 2024 et 2025, puis à 8 000 € en 2026. Plus la taxe augmente, plus l'exonération coûte cher. Entre 2024 et 2025, le barème n'a pas changé : la hausse du coût par véhicule suggère que les véhicules exonérés sont en moyenne plus lourds.
+
+La prévision de 2026 appelle deux précautions. Le PLF 2027 la présente comme une révision de +2 Md€ (p. 14), mais n'en donne pas la cause : le durcissement du barème y contribue, sans que l'on puisse mesurer sa part. De plus, le PLF 2026 n'avait pas chiffré cette année, et reprenait le montant de 2025. Une partie de la révision corrige donc une absence de chiffrage.
+
+Enfin, le PLF ne distingue pas les véhicules électriques des véhicules à hydrogène : le coût propre à ces derniers n'est pas connu. La loi de finances pour 2025 prévoyait de limiter l'exonération des véhicules électriques à ceux dont l'empreinte carbone est faible, à partir de juillet 2026. La loi de finances pour 2026 a supprimé cette restriction avant son entrée en vigueur.
+
+Sources : [barème de la taxe, article L. 421-75 du CIBS](https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000044595989/LEGISCTA000044599093/) ; [loi de finances pour 2025, article 27](https://www.legifrance.gouv.fr/jorf/article_jo/JORFARTI000051168481) ; [loi de finances pour 2026, article 58](https://www.legifrance.gouv.fr/jorf/article_jo/JORFARTI000053508448) ; [exonération en vigueur, article L. 421-79 du CIBS](https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000044595989/LEGISCTA000044599089/).
+
+:::
 
 ## Focus sur les 15 premières dépenses fiscales
 
@@ -3821,7 +3889,7 @@ ggplot(donnees_eval, aes(x = montant_report, y = libelle, fill = groupe)) +
 
 Le PLF 2027 n'annonce pas non plus de calendrier d'évaluation systématique, que la Cour souhaite voir inscrit dans la prochaine loi de programmation des finances publiques.
 
-**Les programmes précédents ont été peu suivis d'effet.** La Cour relève qu'aucun des trois thèmes prévus pour 2025 n'a donné lieu à une évaluation cette année-là (NEB 2026, p. 40). Pour les cinq thèmes prévus en 2026, nous n'avons pas trouvé de rapport d'évaluation publié à la fin de décembre 2026. Cela ne prouve pas qu'aucun travail n'a été mené. Pourtant, au moins quatre de ces cinq dépenses ont déjà été prolongées de trois ans, ou sont en voie de l'être :
+**Les programmes précédents ont été peu suivis d'effet.** La Cour relève qu'aucun des trois thèmes prévus pour 2025 n'a donné lieu à une évaluation cette année-là (NEB 2026, p. 40). Pour les cinq thèmes prévus en 2026, nous n'avons pas trouvé de rapport d'évaluation publié à la fin de décembre 2026. Pourtant, au moins quatre de ces cinq dépenses ont déjà été prolongées de trois ans, ou sont en voie de l'être :
 
 ```{r}
 #| echo: false
@@ -3860,9 +3928,6 @@ programme_2026 %>%
 À défaut d'évaluation publiée, ces prolongations s'accordent mal avec la méthode que rappelle le PLF 2027 : borner les dépenses fiscales dans le temps « pour en évaluer l'efficacité en amont de leur éventuelle prorogation » (p. 35). Le même constat vaut déjà pour le programme 2027 : le texte adopté repousse de 2029 à 2030 la fin des deux aides au logement social outre-mer, avant leur évaluation.
 
 **Un progrès est à noter sur la qualité des chiffrages.** La part des dépenses dont la fiabilité est jugée bonne ou très bonne passe de 58 % au PLF 2026 (272 sur 465) à 68 % au PLF 2027 (311 sur 459). Le chiffre de 55 % cité par la NEB 2026 se rapporte au PLF 2025.
-
-Sources : [PLF 2027, Voies et moyens tome II](https://www.budget.gouv.fr/documentation/file-download/34342) ; [PLF 2026, Voies et moyens tome II](https://www.budget.gouv.fr/documentation/file-download/30586) ; [NEB 2026, Dépenses fiscales](https://www.ccomptes.fr/sites/default/files/2026-04/NEB-2026-Depenses-fiscales.pdf) ; [BOFiP, prorogation du crédit d'impôt pour l'agriculture biologique](https://bofip.impots.gouv.fr/bofip/14966-PGP.html/ACTU-2026-00032) ; [PLF 2027, texte adopté n° 413](https://www.assemblee-nationale.fr/dyn/17/textes/l17t0413_texte-adopte-provisoire.pdf).
-
 
 ## Données
 
