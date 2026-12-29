@@ -3444,99 +3444,186 @@ tableau_moyens(
 Le graphique à bulles suggère une forte concentration des dépenses fiscales. Les courbes de Lorenz permettent de mieux visualiser cette concentration :
 
 ```{r}
-#| echo: false
-#| warning: false
-#| error: false
-#| fig-width: 10
-#| fig-height: 6.5
-lorenz_base <- TE_complet %>%
-  filter(annee_chiffree == millesime, montant_report > 0) %>%
-  mutate(type = case_when(
-    beneficiaire_nature %in% c("Ménages", "Entreprises") ~ beneficiaire_nature,
-    TRUE ~ "Autres"))
+#| include: false
+# ======================================================================
+# Concentration du coût des dépenses fiscales : courbes de Lorenz et Gini
+# Réalisations 2024 (PLF 2026) et 2025 (PLF 2027),
+# prévisions 2026 et 2027 (PLF 2027)
+# ======================================================================
 
-calc_lorenz <- function(df) {
+# Nature des bénéficiaires au PLF 2027, à défaut au PLF 2026
+natures <- TE_panel %>%
+  filter(millesime %in% c(2026, 2027)) %>%
+  mutate(numero = norm_num(numero)) %>%
+  arrange(desc(millesime)) %>%
+  distinct(numero, .keep_all = TRUE) %>%
+  select(numero, beneficiaire_nature)
+
+# Numérotation du PLF 2027 pour toutes les années (TE_harmonise)
+lorenz_base <- TE_harmonise %>%
+  filter((statut == "realisation" & annee_chiffree %in% c(2024, 2025)) |
+         (statut == "prevision" & millesime == 2027 & annee_chiffree %in% c(2026, 2027))) %>%
+  left_join(natures, by = "numero") %>%
+  mutate(type = if_else(beneficiaire_nature %in% c("Ménages", "Entreprises"),
+                        beneficiaire_nature, "Autres"))
+
+# montant = montant_report   (nouvelle convention)
+#        ou montant_ancienne (ancienne convention)
+calc_lorenz <- function(df, montant) {
   df %>%
-    arrange(montant_report, .by_group = TRUE) %>%
-    mutate(n = n(),
+    mutate(cout = {{ montant }}) %>%
+    filter(cout > 0) %>%
+    arrange(cout, .by_group = TRUE) %>%
+    mutate(n         = n(),
            part_dep  = row_number() / n,
-           part_cout = cumsum(montant_report) / sum(montant_report)) %>%
+           part_cout = cumsum(cout) / sum(cout)) %>%
     # point d'origine pour que la courbe parte de (0,0)
-    group_modify(~ bind_rows(tibble(part_dep = 0, part_cout = 0), .x))
+    group_modify(~ bind_rows(tibble(part_dep = 0, part_cout = 0), .x)) %>%
+    ungroup()
 }
 
 lorenz_type <- lorenz_base %>%
-  filter(type %in% c("Ménages", "Entreprises")) %>%
-  group_by(type, millesime) %>% calc_lorenz() %>% ungroup()
+  filter(type != "Autres") %>%
+  group_by(type, annee_chiffree) %>%
+  calc_lorenz(montant_report)
 
 lorenz_global <- lorenz_base %>%
-  filter(millesime == 2026) %>%
-  group_by(millesime) %>% calc_lorenz() %>% ungroup() %>%
-  select(part_dep, part_cout)
+  group_by(annee_chiffree) %>%
+  calc_lorenz(montant_report)
 
-ggplot(lorenz_type, aes(part_dep, part_cout)) +
-  geom_abline(linetype = "dashed", colour = "grey60") +
-  geom_line(data = lorenz_global, colour = "grey75", linewidth = 1.2) +
-  geom_line(aes(colour = factor(millesime)), linewidth = 0.8) +
-  facet_wrap(~ type) +
-  scale_x_continuous(labels = scales::label_percent()) +
-  scale_y_continuous(labels = scales::label_percent()) +
-  scale_colour_manual(values = c("#C6DBEF", "#6BAED6", "#2171B5", "#08306B"),
-                      name = "PLF") +
-  coord_equal() +
-  labs(x = "Part cumulée des dépenses fiscales (des moins aux plus coûteuses)",
-       y = "Part cumulée du coût total",
-       title = "Concentration du coût des dépenses fiscales",
-       subtitle = "En gris : ensemble des dépenses, PLF 2026") +
-  theme_minimal()
+# Dépenses hors des deux catégories, en 2027
+autres_27 <- lorenz_base %>%
+  filter(annee_chiffree == 2027) %>%
+  summarise(cout = sum(montant_report[type == "Autres"], na.rm = TRUE),
+            part = cout / sum(montant_report, na.rm = TRUE))
+
+etiquettes <- c("2024" = "2024 (réalisation)", "2025" = "2025 (réalisation)",
+                "2026" = "2026 (prévision)",   "2027" = "2027 (prévision)")
+
+graphique_lorenz <- function(nature) {
+
+  courbes <- lorenz_type %>%
+    filter(type == nature) %>%
+    mutate(annee = factor(etiquettes[as.character(annee_chiffree)],
+                          levels = unname(etiquettes)))
+
+  # Part du coût portée par les 10 % de dépenses les plus coûteuses en 2027
+  couts_27 <- courbes %>%
+    filter(annee_chiffree == 2027, part_dep > 0) %>%
+    pull(cout) %>%
+    sort(decreasing = TRUE)
+  n_top    <- ceiling(length(couts_27) / 10)
+  part_top <- sum(couts_27[1:n_top]) / sum(couts_27)
+
+  ggplot(courbes, aes(part_dep, part_cout)) +
+    geom_abline(linetype = "dotted", colour = "grey60") +
+    geom_line(data = filter(lorenz_global, annee_chiffree == 2027),
+              colour = "grey75", linewidth = 1.4) +
+    geom_line(aes(colour = annee, linetype = annee), linewidth = 0.8) +
+    scale_x_continuous(labels = label_percent(suffix = " %")) +
+    scale_y_continuous(labels = label_percent(suffix = " %")) +
+    scale_colour_manual(values = setNames(c("#9ECAE1", "#2171B5", "#F4A261", "#C1440E"),
+                                          etiquettes), name = NULL) +
+    scale_linetype_manual(values = setNames(c("solid", "solid", "longdash", "longdash"),
+                                            etiquettes), name = NULL) +
+    coord_equal() +
+    labs(x = "Part cumulée des dépenses fiscales (des moins aux plus coûteuses)",
+         y = "Part cumulée du coût total",
+         title = paste0("Concentration du coût des dépenses fiscales : ", str_to_lower(nature)),
+         subtitle = paste0("En 2027, les 10 % de dépenses les plus coûteuses (", n_top, " sur ",
+                           length(couts_27), ") représentent ",
+                           number(100 * part_top, accuracy = 1), " % du coût"),
+         caption = paste0(
+           "Note : dépenses de coût positif, nouvelle convention. Courbe grise : ensemble des dépenses fiscales en 2027. Pointillés : égalité parfaite.\n",
+           "Réalisations : 2024 (PLF 2026) et 2025 (PLF 2027). Prévisions : 2026 et 2027 (PLF 2027).\n",
+           "Les dépenses qui ne relèvent ni des seules entreprises ni des seuls ménages (pacte Dutreil, véhicules électriques, etc.)\n",
+           "n'apparaissent dans aucun des deux graphiques : ",
+           number(autres_27$cout / 1000, accuracy = 0.1, decimal.mark = ","), " Md€ en 2027, soit ",
+           number(100 * autres_27$part, accuracy = 1), " % du coût total.")) +
+    theme_minimal() +
+    theme(plot.title.position = "plot",
+          plot.caption.position = "plot",
+          plot.caption = element_text(hjust = 0, size = 8, colour = "grey40",
+                                      margin = margin(t = 10)))
+}
 ```
 
-Les courbes de Lorenz, très éloignées de la diagonale qui représente l'égalité parfaite, montrent effectivement des dépenses fiscales très concentrées. Le tableau suivant montre les coefficients de Gini pour chaque année entre 2024 et 2027, calculés comme les aires entre la diagonale et les courbes. Ce permettra de mieux les distinguer :
+::: {.panel-tabset}
+
+## Entreprises
 
 ```{r}
 #| echo: false
 #| warning: false
-#| error: false
-calc_gini <- function(df) {
-  df %>%
-    arrange(part_dep, .by_group = TRUE) %>%
+#| fig-width: 9
+#| fig-height: 7
+graphique_lorenz("Entreprises")
+```
+
+## Ménages
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-width: 9
+#| fig-height: 7
+graphique_lorenz("Ménages")
+```
+
+:::
+
+Les courbes de Lorenz, très éloignées de la diagonale qui représente l'égalité parfaite, montrent effectivement des dépenses fiscales très concentrées. Elles se superposent presque d'une année à l'autre, sauf celle de 2024 pour les entreprises, un peu moins concentrée. Le tableau suivant permet de mieux les distinguer, avec les coefficients de Gini de 2024 à 2027. Chaque coefficient est égal à deux fois l'aire comprise entre la diagonale et la courbe :
+
+```{r}
+#| echo: false
+#| warning: false
+calc_gini <- function(montant) {
+  bind_rows(
+    lorenz_base %>% mutate(type = "Ensemble"),
+    lorenz_base %>% filter(type != "Autres")
+  ) %>%
+    group_by(type, annee_chiffree) %>%
+    calc_lorenz({{ montant }}) %>%
+    group_by(type, annee_chiffree) %>%
     summarise(gini = 1 - sum((part_dep - lag(part_dep, default = 0)) *
                              (part_cout + lag(part_cout, default = 0))),
-              n = max(n, na.rm = TRUE),
-              .groups = "drop")
+              n = max(n, na.rm = TRUE), .groups = "drop")
 }
 
-gini_type <- lorenz_type %>% group_by(type, millesime) %>% calc_gini()
+fmt_gini <- function(x) number(100 * x, accuracy = 0.1, decimal.mark = ",")
 
-gini_global <- lorenz_base %>%
-  group_by(millesime) %>% calc_lorenz() %>% calc_gini()
+# Effet de l'ancienne convention, cité en note
+gini_ancien <- calc_gini(montant_ancienne)
+ancien <- function(nature, an) {
+  fmt_gini(gini_ancien$gini[gini_ancien$type == nature & gini_ancien$annee_chiffree == an])
+}
 
-library(kableExtra)
-
-gini_tab <- bind_rows(
-  gini_global %>% mutate(type = "Ensemble"),
-  gini_type
-) %>%
-  mutate(valeur = paste0(formatC(gini, format = "f", digits = 3, decimal.mark = ","),
-                         " (", n, ")"),
-         type = factor(type, levels = c("Ensemble", "Ménages", "Entreprises"))) %>%
-  select(millesime, type, valeur) %>%
-  arrange(type) %>%
+calc_gini(montant_report) %>%
+  mutate(valeur = paste0(fmt_gini(gini), " (", n, ")")) %>%
+  select(annee_chiffree, type, valeur) %>%
   pivot_wider(names_from = type, values_from = valeur) %>%
-  arrange(millesime)
-
-gini_tab %>%
-  kbl(col.names = c("PLF", "Ensemble", "Ménages", "Entreprises"),
-      align = c("l", "c", "c", "c"),
-      caption = "Coefficients de Gini du coût des dépenses fiscales") %>%
-  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
-                full_width = FALSE, position = "center") %>%
-  add_header_above(c(" " = 1, "Coefficient de Gini (nombre de dépenses)" = 3)) %>%
-  row_spec(0, bold = TRUE) %>%
-  column_spec(1, bold = TRUE) %>%
-  footnote(general = "Gini calculé sur le chiffrage de l'année du PLF, dépenses de montant positif. 0 = coût réparti également entre les dépenses, 1 = coût concentré sur une seule.",
-           general_title = "Note : ", footnote_as_chunk = TRUE)
+  arrange(annee_chiffree) %>%
+  transmute(annee  = annee_chiffree,
+            source = if_else(annee <= 2025, paste0("Réalisation, PLF ", annee + 2),
+                             "Prévision, PLF 2027"),
+            Ensemble, `Ménages`, Entreprises) %>%
+  gt() %>%
+  cols_label(annee = "Année", source = "Source") %>%
+  tab_spanner(label = "Coefficient de Gini (nombre de dépenses)",
+              columns = c(Ensemble, `Ménages`, Entreprises)) %>%
+  cols_align("left", c(annee, source)) %>%
+  cols_align("center", c(Ensemble, `Ménages`, Entreprises)) %>%
+  cols_width(annee ~ px(70), source ~ px(170), everything() ~ px(120)) %>%
+  tab_header(title = "Coefficients de Gini du coût des dépenses fiscales") %>%
+  tab_source_note(paste0(
+    "Note : dépenses de coût positif, nouvelle convention. 0 = coût réparti également entre les dépenses, 100 = coût concentré sur une seule. ",
+    "L'ensemble comprend aussi les dépenses qui ne relèvent ni des seuls ménages ni des seules entreprises. ",
+    "En ancienne convention, la concentration est un peu plus forte pour les entreprises (",
+    ancien("Entreprises", 2024), " en 2024, ", ancien("Entreprises", 2027), " en 2027) et pour l'ensemble (",
+    ancien("Ensemble", 2024), " et ", ancien("Ensemble", 2027), "), et presque inchangée pour les ménages.")) %>%
+  style_latex()
 ```
+
 
 ## Comment évoluent les montants totaux en intégrant les déclassements toujours effectifs ?
 
